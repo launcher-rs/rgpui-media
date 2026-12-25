@@ -35,6 +35,8 @@ const BUFFER_SECS: f64 = 0.05;
 const POLL_INTERVAL: Duration = Duration::from_millis(5);
 /// 单次混音的时间片帧数（约 5 ms @ 48 kHz）。
 const MIX_CHUNK_FRAMES: usize = 256;
+/// 自然结束事件队列上限：调用方长期不轮询 `take_finished` 时丢弃最旧事件，避免无限增长。
+const MAX_FINISHED_EVENTS: usize = 1024;
 
 /// 真实输出后端：资源库 + cpal 输出流 + 专用混音线程。
 ///
@@ -192,6 +194,7 @@ impl AudioBackend for CpalRuzoraBackend {
             voice,
             gain: sanitize_gain(params.gain),
             pan: sanitize_pan(params.pan),
+            scratch: Vec::new(),
         });
         Ok(VoiceId::new(raw))
     }
@@ -231,6 +234,17 @@ impl AudioBackend for CpalRuzoraBackend {
     fn active_voices(&self) -> usize {
         lock(&self.shared.mixer).voices.len()
     }
+
+    /// 取走自上次调用以来自然结束的语音句柄。
+    fn take_finished(&mut self) -> Vec<VoiceId> {
+        // ruzora 资源库也维护一份结束事件队列；顺手清空避免长期播放后内部队列累积。
+        // 本后端返回自己的 VoiceId 映射，因此不使用其事件值。
+        drop(self.library.take_finished());
+        lock(&self.shared.finished)
+            .drain(..)
+            .map(VoiceId::new)
+            .collect()
+    }
 }
 
 impl Drop for CpalRuzoraBackend {
@@ -249,6 +263,8 @@ struct VoiceSlot {
     voice: ruzora_audio::AudioVoice,
     gain: f32,
     pan: f32,
+    /// 复用的读取缓冲，避免混音线程每个时间片分配临时 `Vec`。
+    scratch: Vec<f32>,
 }
 
 /// 混音状态：调用线程增删语音 / 改参数，混音线程读取并输出。
@@ -262,6 +278,8 @@ struct BackendShared {
     mixer: Mutex<MixerState>,
     /// 环形缓冲：已混音、已适配设备采样率 / 声道数的交错 f32 样本。
     ring: Mutex<VecDeque<f32>>,
+    /// 自然结束的语音原始编号队列，由 `take_finished` 取走。
+    finished: Mutex<VecDeque<u64>>,
     shutdown: AtomicBool,
     error: Mutex<Option<String>>,
 }
@@ -272,6 +290,7 @@ impl BackendShared {
         Self {
             mixer: Mutex::new(MixerState::default()),
             ring: Mutex::new(VecDeque::new()),
+            finished: Mutex::new(VecDeque::new()),
             shutdown: AtomicBool::new(false),
             error: Mutex::new(None),
         }
@@ -484,19 +503,34 @@ fn mix_active_voices(
     }
     let mut finished = Vec::new();
     for slot in mixer.voices.iter_mut() {
-        match slot.voice.read_frames(frames) {
-            Ok(pcm) => mix_voice_frames(&pcm, channels, slot.gain, slot.pan, out),
+        let VoiceSlot {
+            id,
+            voice,
+            gain,
+            pan,
+            scratch,
+        } = slot;
+        // 复用槽位 scratch 与 ruzora 的零分配读取接口，混音线程不再逐片分配 PCM 缓冲。
+        match voice.read_frames_reuse(frames, scratch) {
+            Ok(()) => mix_voice_frames(scratch, channels, *gain, *pan, out),
             Err(error) => {
                 shared.set_error(format!("音频语音解码失败: {error}"));
-                finished.push(slot.id);
+                finished.push(*id);
             }
         }
-        if slot.voice.is_finished() {
-            finished.push(slot.id);
+        if voice.take_finished() {
+            finished.push(*id);
         }
     }
     if !finished.is_empty() {
         mixer.voices.retain(|slot| !finished.contains(&slot.id));
+        let mut events = lock(&shared.finished);
+        for id in finished {
+            if events.len() >= MAX_FINISHED_EVENTS {
+                events.pop_front();
+            }
+            events.push_back(id);
+        }
     }
     true
 }
@@ -628,9 +662,10 @@ mod tests {
         backend.set_pan(VoiceId::new(9_999), 0.5);
         backend.stop(VoiceId::new(9_999));
 
-        // 循环语音不会自然结束，停止后立即从活跃集合移除。
+        // 循环语音不会自然结束，停止后立即从活跃集合移除，且不产生自然结束事件。
         backend.stop(voice);
         assert_eq!(backend.active_voices(), 0);
+        assert!(backend.take_finished().is_empty());
 
         // 未注册资源启动失败返回 AudioError::Backend。
         let unknown = backend.play(&AudioSourceId::from("missing"), PlaybackParams::default());
@@ -640,5 +675,39 @@ mod tests {
         let unloaded = backend.unregister(&source);
         assert!(unloaded.is_ok(), "卸载资源失败: {unloaded:?}");
         assert!(!backend.contains_source(&source));
+    }
+
+    #[test]
+    fn natural_finish_is_reported_and_reclaimed_when_device_available() {
+        let Ok(mut backend) = CpalRuzoraBackend::new() else {
+            eprintln!("无音频输出设备，跳过自然结束事件测试");
+            return;
+        };
+        let rate = backend.sample_rate();
+        let source = AudioSourceId::from("sfx/one-frame");
+        // 单帧 PCM：一个混音时间片内就播完，避免长等待与循环干扰。
+        let registered = backend.register_pcm(source.clone(), vec![0.1], rate, 1);
+        assert!(registered.is_ok(), "注册单帧 PCM 失败: {registered:?}");
+        let played = backend.play(&source, PlaybackParams::default());
+        assert!(played.is_ok(), "启动单帧语音失败: {played:?}");
+        let Ok(voice) = played else { return };
+
+        // 真实混音线程需要墙钟时间推进，这里只在有设备时轮询等待自然结束事件。
+        let deadline = std::time::Instant::now() + Duration::from_secs(1);
+        let mut finished = Vec::new();
+        while std::time::Instant::now() < deadline {
+            finished = backend.take_finished();
+            if !finished.is_empty() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(
+            finished.contains(&voice),
+            "未收到自然结束事件: {finished:?}"
+        );
+        assert_eq!(backend.active_voices(), 0);
+        // 事件边沿触发：再取一次为空。
+        assert!(backend.take_finished().is_empty());
     }
 }

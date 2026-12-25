@@ -28,7 +28,7 @@
 
 > 复用现有 `audio.rs` 的 cpal 输出栈，但面向游戏场景（多 BGM/SFX/混音总线）。
 > 当前状态：**纯逻辑调度核心 + 资源库 + 真实 cpal 输出后端均已落地**；默认 feature 仍保持零外部依赖
-> （打开 `cpal-backend` 后 32 项单测 + 1 项文档测试），设计见
+> （打开 `cpal-backend` 后 35 项单测 + 1 项文档测试），设计见
 > [`docs/audio-design.md`](docs/audio-design.md)。
 
 - [x] `AudioBackend` trait + `SilentBackend`：输出边界抽象与无设备降级（`PlaybackParams` / `AudioError`）
@@ -40,13 +40,15 @@
 - [x] 资源加载：`AudioLibrary`（`ruzora-resources` feature）——`AudioSourceId` → 解码 PCM（`register_pcm` / `preload_file`）/ 流式句柄（`register_file` / `register_bytes`）注册与卸载
 - [x] 示例：`examples/game_audio.rs` 游戏 BGM + SFX 叠加 demo（无声卡 / `--silent` 走 SilentBackend 无头调度）
 
-### P2 — 音视频同步时钟（`crates/rgpui-media-sync`）
+### P2 — 音视频同步时钟（复用 `ruzora-playback`，不单独建 crate）
 
-> 把现有 `RuzoraPlayer` 里的同步逻辑抽出来，复用给多视频/游戏音频场景。
+> `ruzora-playback` 已提供 `SyncClock` / `SyncCorrector` / `SyncMaster`；本仓不新建 crate，
+> `RuzoraPlayer` 的音频主时钟校正统一委托 `SyncCorrector`，同步类型从 `rgpui_video` 根模块重导出，
+> 供多视频与消费方复用同一口径。
 
-- [ ] `SyncClock`：主时钟选择（音频主 / 墙钟备 / 外部主）
-- [ ] `SyncCorrector`：死区检测、限幅校正、不回拨音频
-- [ ] `av_sync_delta_secs()`：只读快照，用于真机量化
+- [x] `SyncClock`：主时钟选择（音频主 / 墙钟备 / 外部主），由 `ruzora_playback` 提供并从 `rgpui_video` 重导出
+- [x] `SyncCorrector`：死区检测（40ms）、限幅校正（250ms）、不回拨音频；`Clock::sync_to_audio` 已委托它
+- [x] `av_sync_delta_secs()`：只读快照（`RuzoraPlayer::av_sync_delta_secs` / `rgpui_video::av_sync_delta_secs`），用于真机量化
 
 ### P3 — 平台扩展
 
@@ -57,11 +59,11 @@
 
 ### P4 — 格式与后端扩展
 
-- [ ] FFmpeg 后端（可选 feature，不进默认）
-- [ ] 字幕轨切换（多字幕轨）
-- [ ] 多音轨切换（多语言）
-- [ ] 播放列表 / 循环模式
-- [ ] 媒体元数据（封面 / 章节 / 时长）
+- [ ] FFmpeg 后端（可选 feature，不进默认；已决定暂缓，不引入 ffmpeg-next / SDK / CLI 进程）
+- [x] 字幕轨切换（多字幕轨）——`RuzoraPlayer` 暴露 `subtitle_tracks` / `current_subtitle_track` / `set_subtitle_track` / `subtitles_enabled`，快捷键与字幕上屏沿用现有实现
+- [x] 多音轨切换（多语言）——`RuzoraPlayer::audio_tracks()` 保留语言/编码/声道描述，新增 `current_audio_track_index` / `set_audio_track_index`，跳过无容器 ID 的轨道
+- [x] 播放列表 / 循环模式——复用 `ruzora_playback::Playlist`（含 `RepeatMode` / 随机 / 位置恢复），`rgpui-video` 根模块重导出；示例 `playlist_player`
+- [x] 媒体元数据（封面 / 章节 / 时长）——复用 `ruzora_container::probe_metadata`，提供 `probe_metadata` / `probe_metadata_bytes` / `playlist_item` / `playlist_from_paths` 并重导出 `MediaMetadata` / `Chapter` / `CoverArt`
 
 ## 明确不做
 

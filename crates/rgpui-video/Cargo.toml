@@ -50,8 +50,8 @@ linux-audio = ["dep:cpal"]
 wsola = { version = "0.3.0", optional = true }
 cpal = { version = "0.18", optional = true }
 rgpui.workspace = true
-rgpui-video-platform.workspace = true
 ruzora-audio = { workspace = true, features = ["http"] }
+ruzora-container.workspace = true
 ruzora-playback = { workspace = true, features = ["http"] }
 ruzora-video.workspace = true
 
@@ -86,6 +86,10 @@ path = "examples/ruzora_source.rs"
 [[example]]
 name = "multi_video"
 path = "examples/multi_video.rs"
+
+[[example]]
+name = "playlist_player"
+path = "examples/playlist_player.rs"
 
 [[example]]
 name = "probe_media"

@@ -22,7 +22,7 @@ use crate::audio_engine::{AudioEngine, AudioOutputDevice};
 use crate::color::{color_space_from_source, yuv420_to_rgba};
 use crate::decode::{DecodeWorker, DecodedFrame};
 use crate::wgpu_uploader::WgpuUploader;
-use crate::{Clock, Player, rebase_to_master};
+use crate::{Clock, Player, av_sync_delta_secs as sync_delta_secs, rebase_to_master};
 
 /// 控制条心跳间隔。
 const TICK_INTERVAL: Duration = Duration::from_millis(100);
@@ -65,6 +65,17 @@ impl RuzoraPlayer {
     pub fn open(path: impl AsRef<std::path::Path>) -> Result<Self, String> {
         let path = path.as_ref();
         let source = VideoSource::open(path).map_err(|error| error.to_string())?;
+        Self::from_source(source, AudioEngine::start(path))
+    }
+
+    /// 从网络 URI（HLS）打开；音频输出同 `open`，未接输出的平台由存根如实报错。
+    pub fn open_uri(uri: &str) -> Result<Self, String> {
+        let source = VideoSource::open_uri(uri).map_err(|error| error.to_string())?;
+        Self::from_source(source, AudioEngine::start_uri(uri))
+    }
+
+    /// 用已打开的源与音频引擎构造播放器。
+    fn from_source(source: VideoSource, audio: AudioEngine) -> Result<Self, String> {
         let width = source.width();
         let height = source.height();
         // 色彩元数据在 source 移入解码线程前取走；缺失时统一回退 BT.709 limited。
@@ -83,7 +94,6 @@ impl RuzoraPlayer {
         );
         // 解码器独占 source；RuzoraPlayer 只留下解码句柄与上传器。
         let decoder = DecodeWorker::new(source);
-        let audio = AudioEngine::start(path);
         Ok(Self {
             width,
             height,
@@ -120,8 +130,13 @@ impl RuzoraPlayer {
 
     /// 画面位置减音频位置（秒）：正 = 画面提前，负 = 画面落后。
     pub fn av_sync_delta_secs(&self) -> Option<f64> {
-        let audio_position = self.audio.playback_position()?;
-        Some(self.clock.position_at(Instant::now()).as_secs_f64() - audio_position.as_secs_f64())
+        let video = self.clock.position_at(Instant::now()).as_secs_f64();
+        sync_delta_secs(
+            video,
+            self.audio
+                .playback_position()
+                .map(|position| position.as_secs_f64()),
+        )
     }
 
     /// 当前可用音频输出设备；未编译音频输出时为空列表。

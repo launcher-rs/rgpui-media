@@ -22,10 +22,15 @@ rgpui 的**媒体播放层**：视频元素、音频输出、字幕轨与音视�
 
 | crate | 职责 | 状态 |
 |---|---|---|
-| `rgpui-video-platform` | 平台接缝：re-export `SurfaceProducer` / `SurfaceSource` | 已落地 |
-| `rgpui-video` | `Player` trait、`video()` 元素、默认 HTML5 控制条、`RuzoraPlayer` | 已落地 |
+| `rgpui-video` | `Player` trait、`video()` 元素、默认 HTML5 控制条、`RuzoraPlayer`；根模块重导出 `SurfaceProducer` / `SurfaceSource` | 已落地 |
 | `rgpui-audio` | 游戏音频运行时：混音总线、SFX 并发池、BGM 状态机、2D 声像；默认纯逻辑零依赖，`ruzora-resources` 资源库 + `cpal-backend` 真实输出后端按 feature 启用 | 已落地 |
-| `rgpui-media-sync` | 音视频同步时钟：主时钟选择、死区校正、限幅 | 规划中 |
+
+平台接缝不单独建 crate：`SurfaceProducer` / `SurfaceSource` 直接来自主仓 `rgpui`，由 `rgpui-video`
+根模块重导出，供视频消费方与 3D 视口 / 截图等生产者复用。
+音视频同步时钟也不单独建 crate：直接复用 `ruzora-playback` 的 `SyncClock` / `SyncCorrector` / `SyncMaster`，
+并由 `rgpui-video` 根模块重导出、接入 `RuzoraPlayer` 的音频主时钟校正。
+播放列表 / 循环模式、轨道清单与媒体元数据（标签 / 封面 / 章节 / 时长）同样复用 ruzora 的
+`Playlist` / `MediaTracks` / `MediaMetadata`，由 `rgpui-video` 根模块重导出。
 
 ## 平台支持
 

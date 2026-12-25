@@ -37,7 +37,13 @@
   网络来源暂不做字幕与多轨枚举。
 - 多轨控制（2026-12-23）：字幕用 `SubtitlePlaylist` 管理内嵌/外挂多轨，音轨按容器轨道 ID
   在音频线程重开 `AudioSource`（保留播放位置）；快捷键 `C` 字幕开关、`Shift+C` 切字幕轨、
-  `A` 切音轨。`MediaTracks` 提供统一轨道清单。
+  `A` 切音轨。`MediaTracks` 提供统一轨道清单。2026-12-26 补齐选轨查询 API：
+  `subtitle_tracks` / `current_subtitle_track` / `set_subtitle_track` / `subtitles_enabled`，
+  `audio_tracks`（含语言/编码/声道描述）/ `current_audio_track_index` / `set_audio_track_index`。
+- 播放列表与元数据（2026-12-26）：新增 `src/media.rs` 统一导出 ruzora 的
+  `Playlist` / `RepeatMode` / `MediaMetadata` / `MediaTracks`，提供
+  `probe_metadata` / `probe_metadata_bytes` / `probe_tracks` / `playlist_from_paths` 薄封装；
+  新增示例 `examples/playlist_player.rs`（元数据面板 + 列表循环切视频）。
 - 音频设备跟随与重播修复（2026-12-23）：未显式选设备时每秒核对系统默认输出，
   插/拔耳机等默认设备变化会自动重建 cpal 流（保留解码位置）；seek 当轮不再重新置
   `audio_ended`，避免重播后音频主时钟被判为已结束。两者各有单测覆盖。
@@ -46,12 +52,12 @@
   可调偏移与开关。`Player::subtitle_text` 默认无字幕，其它后端可自行实现。
 - 帧 release 闭环：上传器用主仓 `SurfaceFramePool` 租约选槽位，池满沿用 last-good 不覆写在途纹理；
   归还闭包随帧经 `Player::take_release()` 交给 `Window::release_surface_after_present`，隔一帧执行。
-- 门禁基线：默认播放器 99/99 测试（含解码线程 8、色彩映射 1、格式路由 1、设备切换重建 2、
+- 门禁基线：默认播放器 106/106 测试（含解码线程 8、色彩映射 1、格式路由 1、设备切换重建 2、
   播放生命周期 1、帧池满退让 1、快捷键映射/边界/动作 8、感知音量曲线 2、不变调倍速 4、
   快捷键事件派发 1、宽采样格式 1、设备下标映射 1、稳定 ID 记录/非法 ID 拒绝/旧下标兼容 3、
   活动后端倍率/重置 1、音频主时钟 8、视频跟随校正 8、窗口等比缩放 4、多声道下混 1、
-  字幕文本跟随位置 1、默认设备跟随 1、音轨切换请求 1）；
-  `wsola-stretch` feature 97/97（基本后端专属 3 项换成 WSOLA 1 项）；
+  字幕文本跟随位置 1、默认设备跟随 1、音轨切换请求 1、媒体元数据/轨道/播放列表 6）；
+  `wsola-stretch` feature 相应少 2 项（基本后端专属 3 项换成 WSOLA 1 项）；
   `ruzora_source` / `ruzora_player` demo 运行稳定、stderr 为空；两套 feature 的
   fmt/clippy/agent-audit 均 0/0。
 - CI 已配置（`.github/workflows/ci.yml`）：Windows job 跑 fmt/clippy/test/build examples；

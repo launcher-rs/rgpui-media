@@ -14,7 +14,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use ruzora_audio::{AudioRegistry, AudioSource};
+use ruzora_audio::AudioRegistry;
 
 use crate::error::AudioError;
 use crate::ids::AudioSourceId;
@@ -91,20 +91,29 @@ impl AudioLibrary {
 
     /// 把整个媒体文件解码为常驻 PCM 并注册（适合短音效，触发不再解码）。
     ///
-    /// 长音轨请改用 [`Self::register_file`] 流式播放，避免一次性占满内存。
+    /// 解码与注册由 ruzora 的 `register_file_as_pcm` 完成；长音轨请改用
+    /// [`Self::register_file`] 流式播放，避免一次性占满内存。
     pub fn preload_file(
         &self,
         id: impl Into<AudioSourceId>,
         path: impl AsRef<Path>,
     ) -> Result<(), AudioError> {
-        let mut source = AudioSource::open(path).map_err(map_ruzora_error)?;
-        let sample_rate = source.sample_rate();
-        let channels = source.channels();
-        let mut samples = Vec::new();
-        while let Some(chunk) = source.next_chunk().map_err(map_ruzora_error)? {
-            samples.extend_from_slice(&chunk.samples);
-        }
-        self.register_pcm(id, samples, sample_rate, channels)
+        let id = id.into();
+        self.registry
+            .register_file_as_pcm(to_ruzora_id(&id), path)
+            .map_err(map_ruzora_error)
+    }
+
+    /// 把整段内存音频解码为常驻 PCM 并注册（行为与 [`Self::preload_file`] 相同，不落盘）。
+    pub fn preload_bytes(
+        &self,
+        id: impl Into<AudioSourceId>,
+        bytes: Arc<[u8]>,
+    ) -> Result<(), AudioError> {
+        let id = id.into();
+        self.registry
+            .register_bytes_as_pcm(to_ruzora_id(&id), bytes)
+            .map_err(map_ruzora_error)
     }
 
     /// 卸载资源；仍有活跃语音时报错，避免正在播放的声音被悬空。
@@ -169,6 +178,12 @@ impl AudioLibrary {
         self.registry
             .spawn_voice(&to_ruzora_id(id), params)
             .map_err(map_ruzora_error)
+    }
+
+    /// 消费 ruzora 资源库积累的自然结束事件（后端用于避免内部事件队列无限增长）。
+    #[cfg(feature = "cpal-backend")]
+    pub(crate) fn take_finished(&self) -> Vec<ruzora_audio::VoiceId> {
+        self.registry.take_finished()
     }
 }
 
@@ -275,6 +290,27 @@ mod tests {
             let duration = info.duration_secs.unwrap_or_default();
             // 8 帧 / 48 kHz ≈ 0.0001667 秒。
             assert!((duration - 8.0 / 48_000.0).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn preload_bytes_decodes_into_resident_pcm() {
+        let wav = wav_mono(48_000, &[100; 960]);
+        let library = AudioLibrary::new();
+        let id = AudioSourceId::from("sfx/preloaded-bytes");
+        let bytes: Arc<[u8]> = wav.into();
+        let result = library.preload_bytes(id.clone(), bytes);
+        assert!(result.is_ok(), "预加载内存 WAV 失败: {result:?}");
+
+        let info = library.source_info(&id);
+        assert!(info.is_some());
+        if let Some(info) = info {
+            assert_eq!(info.sample_rate, 48_000);
+            assert_eq!(info.channels, 1);
+            assert!(!info.streaming);
+            let duration = info.duration_secs.unwrap_or_default();
+            // 960 帧 / 48 kHz = 0.02 秒。
+            assert!((duration - 0.02).abs() < 1e-6);
         }
     }
 

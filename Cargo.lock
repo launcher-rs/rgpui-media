@@ -5865,22 +5865,15 @@ dependencies = [
  "cpal",
  "rgpui",
  "rgpui-platform",
- "rgpui-video-platform",
  "rgpui-wgpu",
  "rgpui-windows",
  "ruzora-audio",
+ "ruzora-container",
  "ruzora-playback",
  "ruzora-video",
  "wgpu",
  "windows 0.62.2",
  "wsola",
-]
-
-[[package]]
-name = "rgpui-video-platform"
-version = "0.1.0"
-dependencies = [
- "rgpui",
 ]
 
 [[package]]

@@ -1,6 +1,6 @@
 # rgpui-audio 设计文档
 
-> 状态：**调度核心 + 资源库 + 真实 cpal 输出后端已落地**（打开 `cpal-backend` 后 32 项单测 + 1 项文档测试）。
+> 状态：**调度核心 + 资源库 + 真实 cpal 输出后端已落地**（打开 `cpal-backend` 后 35 项单测 + 1 项文档测试）。
 > 默认 feature 保持纯逻辑零依赖，`ruzora-resources` / `cpal-backend` 按需开启；进度见
 > [`TODO-MEDIA.md`](../TODO-MEDIA.md) P1。顶层定位见 [`DESIGN.md`](../DESIGN.md)，
 > 仓库总览见 [`README.md`](../README.md)。
@@ -52,9 +52,9 @@ cpal/WASAPI 专用线程 → 环形缓冲 → 设备枚举/切换 → 音画同�
 |---|---|---|
 | `src/ids.rs` | `AudioSourceId`、`BusId`、`VoiceId` | newtype 标识；避免相邻 `String`/`u64` 混传 |
 | `src/error.rs` | `AudioError` | `InvalidValue` / `Backend` 两类错误，手写 `Display`/`Error`（零依赖） |
-| `src/backend.rs` | `AudioBackend` trait、`PlaybackParams`、`SilentBackend` | 输出边界；参数钳制；无设备降级 |
+| `src/backend.rs` | `AudioBackend` trait、`PlaybackParams`、`SilentBackend` | 输出边界；参数钳制；`take_finished()` 自然结束事件；无设备降级 |
 | `src/bus.rs` | `MixBus`、`Mixer` | 命名总线：线性音量、静音、音量平方曲线；未登记按满音量 |
-| `src/sfx.rs` | `SfxPool` | 音效并发名额与淘汰；`acquire` 返回需停掉的旧语音 |
+| `src/sfx.rs` | `SfxPool` | 音效并发名额与淘汰；`acquire` 返回需停掉的旧语音；`release_finished` 批量归还自然结束名额 |
 | `src/bgm.rs` | `BgmPlayer`、`BgmPhase`、`BgmStep` | BGM 状态机：停止 / 淡入 / 播放 / 淡出；不做时钟 |
 | `src/spatial.rs` | `Spatial2D`、`equal_power_gains` | 2D 声像：equal-power 左右增益 |
 | `src/library.rs` | `AudioLibrary`、`AudioSourceInfo` | `ruzora-resources`：资源注册（PCM / 预加载 / 文件 / 字节）、卸载、元信息 |
@@ -101,13 +101,15 @@ use rgpui_audio::{AudioLibrary, AudioSourceId};
 
 let library = AudioLibrary::new();
 library.register_pcm("sfx/jump", pcm_samples, 48_000, 1)?;       // 已解码 PCM
-library.preload_file("sfx/hit", "assets/hit.wav")?;              // 整文件解码为 PCM
+library.preload_file("sfx/hit", "assets/hit.wav")?;              // 整文件解码为 PCM（ruzora 提供）
+library.preload_bytes("sfx/coin", wav_bytes)?;                   // 整段内存音频解码为 PCM
 library.register_file("bgm/theme", "assets/theme.ogg")?;         // 流式重开，多语音独立解码
 library.register_bytes("bgm/mem", wav_bytes)?;                   // 内存字节流式源
 library.unregister(&AudioSourceId::from("sfx/hit"))?;            // 有活跃语音时拒绝
 ```
 
-- `register_pcm` / `preload_file`：整段 PCM 常驻内存，触发延迟最低，适合短音效；
+- `register_pcm` / `preload_file` / `preload_bytes`：整段 PCM 常驻内存，触发延迟最低，适合短音效；
+  `preload_*` 内部直接调用 ruzora 的 `register_file_as_pcm` / `register_bytes_as_pcm`；
 - `register_file` / `register_bytes`：每次 `play` 重开独立解码源，适合长 BGM 与多语音复用；
 - `source_info` 提供采样率 / 声道 / 时长 / 是否流式 / 活跃语音数，加载期可做校验；
 - `unregister` 在仍有活跃语音时报错；`force_unregister` 立即摘除表项，已分配语音继续播完后自动回收。
@@ -122,6 +124,8 @@ library.unregister(&AudioSourceId::from("sfx/hit"))?;            // 有活跃语
   4. 停掉被淘汰的旧语音：`for old in evicted { backend.stop(old); }`
 
 每帧 / 固定步：
+  - `let finished = backend.take_finished();`
+  - `pool.release_finished(&finished);`            // 自动归还自然结束的音效名额
   - `let step = bgm.advance(dt);`
   - `backend.set_gain(bgm_voice, mixer.mix_gain(&bgm_bus, step.gain));`
   - `if step.stopped { backend.stop(bgm_voice); }`
@@ -134,7 +138,9 @@ library.unregister(&AudioSourceId::from("sfx/hit"))?;            // 有活跃语
 > `PlaybackParams::gain` 是最终线性增益（总线平方曲线已在 `mixer.mix_gain` 里乘好），
 > `CpalRuzoraBackend` 直接按它缩放，不再重复做平方映射。
 > 语音非循环播完后，`CpalRuzoraBackend` 的混音线程会自动把它从活跃集合移除（`active_voices` 随之减少），
-> 但 `SfxPool` 的名额仍需调用方自行 `release` 或靠下一次 `acquire` 淘汰。
+> 并进入 `take_finished()` 事件队列（边沿触发，同一语音只上报一次；手动 `stop` 不上报）；
+> 队列上限 1024 条，调用方长期不轮询时丢弃最旧事件。
+> 混音线程用 ruzora 的 `read_frames_reuse`（带限多相 sinc 重采样 + `DownmixMatrix` 下混 + 零分配复用缓冲）拉取语音 PCM。
 
 ## 平台与降级
 
@@ -157,18 +163,21 @@ library.unregister(&AudioSourceId::from("sfx/hit"))?;            // 有活跃语
 - `AudioSourceId` / `BusId` / `VoiceId`、`AudioError`
 - `AudioBackend` trait、`PlaybackParams`、`SilentBackend`
 - `MixBus` / `Mixer`、`SfxPool`、`BgmPlayer`、`Spatial2D` / `equal_power_gains`
-- `AudioLibrary`（`ruzora-resources`）：PCM / 预加载 / 文件 / 字节注册与卸载、元信息查询
-- `CpalRuzoraBackend`（`cpal-backend`）：资源库委托、多语音混音线程、增益 / 声像、自然结束回收
-- `examples/game_audio.rs`：BGM 淡入循环 + 多音效 + 总线音量调节；无声卡或 `--silent` 走 `SilentBackend`
-- 打开 `cpal-backend` 后 32 项单测 + 1 项文档测试；`#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]`
+- `AudioLibrary`（`ruzora-resources`）：PCM / 预加载（文件与内存字节）/ 流式注册与卸载、元信息查询
+- `CpalRuzoraBackend`（`cpal-backend`）：资源库委托、多语音混音线程、增益 / 声像、
+  `read_frames_reuse` 零分配读取、自然结束事件（`take_finished`）
+- `SfxPool::release_finished`：批量归还自然结束的音效名额（配合 `backend.take_finished()`）
+- `examples/game_audio.rs`：BGM 淡入循环 + 多音效 + 总线音量调节 + 自然结束回收；无声卡或 `--silent` 走 `SilentBackend`
+- 打开 `cpal-backend` 后 35 项单测 + 1 项文档测试；`#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]`
+
+已对齐 ruzora 2026-12-26 的 `AudioVoice` 优化：带限多相 sinc 重采样、`DownmixMatrix`
+（含 Opus Vorbis 布局重排）、零分配 `read_frames_into` / `read_frames_reuse`、
+`take_finished` 结束事件队列、`register_file_as_pcm` / `register_bytes_as_pcm`。
 
 待补：
 
 - 音效循环与 pitch 变更（`PlaybackParams` 未来扩展；`ruzora_audio::AudioVoice` 已有 `set_pitch` / `set_loop`）
-- 语音自然结束事件 / `take_finished()`，让 `SfxPool` 自动归还名额（当前靠调用方 `release` 或淘汰）
 - 运行时切换输出设备与设备枚举（当前只打开宿主默认设备；稳定 ID 选路可参考 `rgpui-video/src/audio.rs`）
-- 重采样与多声道下混质量：目前直接消费 `ruzora_audio::AudioVoice`，其线性插值与分组平均下混不足已记入
-  ruzora 的 TODO（见 ruzora `docs/roadmap.md` 0.3）
 - 将 `rgpui-video/src/audio.rs` 的视频音频输出也迁到共享后端
 
 ## 相关文档

@@ -1,7 +1,7 @@
 //! ruzora 驱动的播放器（Windows）
 //!
 //! 用 ruzora 的 [`VideoSource`] 打开 MP4，纯 Rust 解码出 YUV 帧，在 paint 期借窗口
-//! 渲染设备建 D3D11 纹理，再按 [`SurfaceProducer`](rgpui_video_platform::SurfaceProducer)
+//! 渲染设备建 D3D11 纹理，再按 [`SurfaceProducer`](crate::SurfaceProducer)
 //! 的 seam 交给 `video()` 元素。控制条读写的是同一个实体，因此 play/pause/seek
 //! 既推进时钟，也决定何时向解码器要下一帧。
 //!
@@ -19,7 +19,8 @@ use rgpui::{
 };
 use rgpui_windows::WindowsRenderDevice;
 use ruzora_playback::{
-    MediaTracks, SubtitlePlaylist, SubtitleSource, VideoSource, discover_external_subtitles,
+    MediaTrackInfo, MediaTracks, PlaylistEntry, SubtitlePlaylist, SubtitleSource, VideoSource,
+    discover_external_subtitles,
 };
 use windows::Win32::Graphics::{
     Direct3D11::{
@@ -36,6 +37,7 @@ use windows::core::Interface as _;
 use crate::{
     Clock, Player,
     audio::{AudioEngine, AudioOutputDevice},
+    av_sync_delta_secs as sync_delta_secs,
     color::color_space_from_source,
     decode::{DecodeWorker, DecodedFrame},
     rebase_to_master,
@@ -499,9 +501,9 @@ pub struct RuzoraPlayer {
     audio: AudioEngine,
     /// 内嵌/外挂字幕播放列表；没有字幕时为空。
     subtitles: SubtitlePlaylist,
-    /// 可切换的音轨 ID（打开时从媒体清单读取）。
-    audio_track_ids: Vec<u32>,
-    /// 当前音轨在列表中的下标。
+    /// 可选音频轨清单（打开时从媒体清单读取，含语言/编码/声道信息）。
+    audio_tracks: Vec<MediaTrackInfo>,
+    /// 当前音轨在清单中的下标。
     audio_track_index: usize,
     heartbeat_started: bool,
     /// 最近一次上传错误，供宿主观测（解码错误由 `decoder` 在取帧时合并进来）。
@@ -522,16 +524,11 @@ impl RuzoraPlayer {
         for external in discover_external_subtitles(path) {
             let _ = subtitles.push_external(external);
         }
-        // 音轨列表只取容器轨道 ID；读取失败时退化为不可切换。
-        let audio_track_ids: Vec<u32> = MediaTracks::open(path)
-            .map(|tracks| {
-                tracks
-                    .audio_tracks()
-                    .filter_map(|track| track.track_id)
-                    .collect()
-            })
+        // 音轨清单保留完整描述（语言/编码/声道），供选轨 UI 展示；读取失败时退化为不可切换。
+        let audio_tracks: Vec<MediaTrackInfo> = MediaTracks::open(path)
+            .map(|tracks| tracks.audio_tracks().cloned().collect())
             .unwrap_or_default();
-        Self::from_source(source, audio, subtitles, audio_track_ids)
+        Self::from_source(source, audio, subtitles, audio_tracks)
     }
 
     /// 从网络 URI（HLS）打开。
@@ -548,7 +545,7 @@ impl RuzoraPlayer {
         source: VideoSource,
         audio: AudioEngine,
         subtitles: SubtitlePlaylist,
-        audio_track_ids: Vec<u32>,
+        audio_tracks: Vec<MediaTrackInfo>,
     ) -> Result<Self, String> {
         let width = source.width();
         let height = source.height();
@@ -582,7 +579,7 @@ impl RuzoraPlayer {
             muted: false,
             audio,
             subtitles,
-            audio_track_ids,
+            audio_tracks,
             audio_track_index: 0,
             heartbeat_started: false,
             last_error: None,
@@ -633,9 +630,39 @@ impl RuzoraPlayer {
             .unwrap_or(0)
     }
 
+    /// 可选字幕轨条目（内嵌 + 外挂，按列表顺序）。
+    pub fn subtitle_tracks(&self) -> &[PlaylistEntry] {
+        self.subtitles.entries()
+    }
+
+    /// 当前字幕轨在列表中的下标。
+    pub fn current_subtitle_track(&self) -> usize {
+        self.subtitles.current_index()
+    }
+
+    /// 按列表下标选择字幕轨；越界时保持原选择（由 ruzora 状态机处理）。
+    pub fn set_subtitle_track(&mut self, index: usize) {
+        self.subtitles.set_current(index);
+    }
+
+    /// 字幕当前是否启用显示。
+    pub fn subtitles_enabled(&self) -> bool {
+        self.subtitles.is_enabled()
+    }
+
+    /// 可选音频轨清单（语言、编码、声道等，供选轨 UI 展示）。
+    pub fn audio_tracks(&self) -> &[MediaTrackInfo] {
+        &self.audio_tracks
+    }
+
+    /// 当前音轨在清单中的下标；没有音频轨时返回 `None`。
+    pub fn current_audio_track_index(&self) -> Option<usize> {
+        (!self.audio_tracks.is_empty()).then_some(self.audio_track_index)
+    }
+
     /// 可切换的音轨数量。
     pub fn audio_track_count(&self) -> usize {
-        self.audio_track_ids.len()
+        self.audio_tracks.len()
     }
 
     /// 当前请求的音轨 ID；`None` 表示容器默认轨。
@@ -643,23 +670,42 @@ impl RuzoraPlayer {
         self.audio.audio_track()
     }
 
-    /// 切到下一条音轨（循环）；音频线程保留当前播放位置。
+    /// 切到下一条音轨（循环）；跳过缺少容器 ID 的轨道，音频线程保留当前播放位置。
     pub fn next_audio_track(&mut self) {
-        if self.audio_track_ids.is_empty() {
+        let len = self.audio_tracks.len();
+        if len == 0 {
             return;
         }
-        self.audio_track_index = (self.audio_track_index + 1) % self.audio_track_ids.len();
-        self.audio
-            .set_audio_track(Some(self.audio_track_ids[self.audio_track_index]));
+        for offset in 1..=len {
+            let index = (self.audio_track_index + offset) % len;
+            if let Some(id) = self.audio_tracks[index].track_id {
+                self.audio_track_index = index;
+                self.audio.set_audio_track(Some(id));
+                return;
+            }
+        }
+    }
+
+    /// 按清单下标选择音轨；越界或缺少容器 ID 时返回 `false` 并保持原选择。
+    pub fn set_audio_track_index(&mut self, index: usize) -> bool {
+        let Some(track) = self.audio_tracks.get(index) else {
+            return false;
+        };
+        let Some(id) = track.track_id else {
+            return false;
+        };
+        self.audio_track_index = index;
+        self.audio.set_audio_track(Some(id));
+        true
     }
 
     /// 选择音轨；`None` 回到容器默认轨。
     pub fn set_audio_track(&mut self, track_id: Option<u32>) {
         if let Some(id) = track_id
             && let Some(index) = self
-                .audio_track_ids
+                .audio_tracks
                 .iter()
-                .position(|candidate| *candidate == id)
+                .position(|track| track.track_id == Some(id))
         {
             self.audio_track_index = index;
         }
@@ -687,9 +733,15 @@ impl RuzoraPlayer {
     ///
     /// 只读、不额外占状态；没有可信音频主时钟时返回 `None`。供真机逐拍采样，
     /// 量化音画差与校正效果——心跳的死区是 40ms，校正后该值应在死区附近波动。
+    /// 口径统一走 [`crate::av_sync_delta_secs`]。
     pub fn av_sync_delta_secs(&self) -> Option<f64> {
-        let audio_position = self.audio.playback_position()?;
-        Some(self.clock.position_at(Instant::now()).as_secs_f64() - audio_position.as_secs_f64())
+        let video = self.clock.position_at(Instant::now()).as_secs_f64();
+        sync_delta_secs(
+            video,
+            self.audio
+                .playback_position()
+                .map(|position| position.as_secs_f64()),
+        )
     }
 
     /// 当前可用音频输出设备：返回可持久化的稳定 ID 与展示名。
@@ -1454,6 +1506,11 @@ mod tests {
         let pushed = playlist.push_external(&srt);
         assert!(pushed.is_ok(), "加载字幕失败: {pushed:?}");
         player.subtitles = playlist;
+        assert_eq!(player.subtitle_tracks().len(), 1);
+        assert_eq!(player.current_subtitle_track(), 0);
+        assert!(player.subtitles_enabled());
+        player.set_subtitle_track(9);
+        assert_eq!(player.current_subtitle_track(), 0, "越界选轨应保持原选择");
 
         assert_eq!(player.subtitle_text(), None, "0 秒时字幕尚未开始");
         player.seek(std::time::Duration::from_secs(1));
@@ -1464,13 +1521,45 @@ mod tests {
         // 关闭字幕与时间偏移
         player.seek(std::time::Duration::from_secs(1));
         player.set_subtitles_enabled(false);
+        assert!(!player.subtitles_enabled());
         assert_eq!(player.subtitle_text(), None);
         player.set_subtitles_enabled(true);
+        assert!(player.subtitles_enabled());
         player.set_subtitle_offset_ms(1500);
         assert_eq!(player.subtitle_text(), None, "延后 1.5 秒后 1 秒处不可见");
         player.seek(std::time::Duration::from_secs(3));
         assert_eq!(player.subtitle_text().as_deref(), Some("你好"));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 音频轨清单应保留语言/编码描述，并支持按下标选择与越界拒绝。
+    #[test]
+    fn audio_track_list_supports_index_selection() {
+        let multi = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../ruzora/assets/formats/mkv_h264_2audio.mkv");
+        if !multi.exists() {
+            return;
+        }
+        let Ok(mut player) = RuzoraPlayer::open(&multi) else {
+            return;
+        };
+        assert_eq!(player.audio_track_count(), player.audio_tracks().len());
+        let switchable: Vec<usize> = player
+            .audio_tracks()
+            .iter()
+            .enumerate()
+            .filter_map(|(index, track)| track.track_id.map(|_| index))
+            .collect();
+        assert!(switchable.len() >= 2, "样例应有至少两条可切换音轨");
+        let first = switchable[0];
+        let second = switchable[1];
+        assert!(player.audio_tracks()[first].describe().contains("音频"));
+        assert!(player.set_audio_track_index(first));
+        assert_eq!(player.current_audio_track_index(), Some(first));
+        assert!(player.set_audio_track_index(second));
+        assert_eq!(player.current_audio_track_index(), Some(second));
+        assert!(!player.set_audio_track_index(999), "越界下标应被拒绝");
+        assert_eq!(player.current_audio_track_index(), Some(second));
     }
 }

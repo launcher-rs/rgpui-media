@@ -1,7 +1,6 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/rgpui-video-platform",
     "crates/rgpui-video",
     "crates/rgpui-audio",
     "examples/android_video",
@@ -27,10 +26,11 @@ redundant_clone = "deny"
 
 [workspace.dependencies]
 # 本仓库自己的 crate。
-rgpui-video-platform = { version = "0.1.0", path = "crates/rgpui-video-platform" }
 rgpui-audio = { version = "0.1.0", path = "crates/rgpui-audio" }
 
 # 核心走已发布的 1.9.0（含帧 release 接缝）。
+# Cargo 的 "1.9.0" 等价于 "^1.9.0"（>=1.9.0, <2.0.0）：同主版本内的 1.10 / 1.11 等
+# 兼容升级会自动跟随，不需要本仓改版本；只有 rgpui 2.0 破坏性升级才需同步适配。
 # 保持 [lib] 名与依赖写法不变，crate 内 `use rgpui::…` 无需改动。
 rgpui = { version = "1.9.0", default-features = false }
 rgpui-platform = "1.9.0"
@@ -38,6 +38,7 @@ rgpui-windows = "1.9.0"
 
 # 纯 Rust 解码栈：ruzora 提供 MP4 解复用与 H.264/AV1 解码。
 ruzora-audio = { path = "../ruzora/crates/ruzora-audio" }
+ruzora-container = { path = "../ruzora/crates/ruzora-container" }
 ruzora-playback = { path = "../ruzora/crates/ruzora-playback" }
 ruzora-video = { path = "../ruzora/crates/ruzora-video" }
 

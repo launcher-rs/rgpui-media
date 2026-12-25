@@ -77,6 +77,14 @@ pub trait AudioBackend {
 
     /// 当前活跃语音数（诊断用）。
     fn active_voices(&self) -> usize;
+
+    /// 取走自上次调用以来自然结束（或解码失败终止）的语音句柄，供上层归还并发名额。
+    ///
+    /// 边沿触发：同一语音只上报一次；调用方主动 `stop` 的语音不上报。
+    /// 默认实现返回空，适合没有后台播放线程的后端（如 [`SilentBackend`]）。
+    fn take_finished(&mut self) -> Vec<VoiceId> {
+        Vec::new()
+    }
 }
 
 /// 无设备降级后端：不产生任何声音，所有调用安全 no-op。
@@ -115,6 +123,11 @@ impl AudioBackend for SilentBackend {
     /// 静默后端恒无活跃语音。
     fn active_voices(&self) -> usize {
         0
+    }
+
+    /// 静默后端没有自然结束事件。
+    fn take_finished(&mut self) -> Vec<VoiceId> {
+        Vec::new()
     }
 }
 

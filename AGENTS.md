@@ -21,12 +21,12 @@
 
 ## 结构
 
-- `crates/rgpui-video-platform`：只重新导出 `rgpui::{SurfaceProducer, SurfaceSource}`，刻意不定义 video 概念，供 3D 视口 / 截图等复用。
-- `crates/rgpui-video/src/rgpui_video.rs`：`Video` 元素、`Player` trait、`FrameReader`、`BorrowedDeviceFrame`（paint 期取帧）、默认控制条。
+- `crates/rgpui-video/src/rgpui_video.rs`：`Video` 元素、`Player` trait、`FrameReader`、`BorrowedDeviceFrame`（paint 期取帧）、默认控制条；根模块重导出 `rgpui::{SurfaceProducer, SurfaceSource}`（不单独拆 platform crate，3D 视口 / 截图等可直接使用 `rgpui` 的类型）。
 - `crates/rgpui-video/src/ruzora_source.rs`：Windows 的 `RuzoraPlayer`，编排时钟/控制条/纹理上传，持有 `DecodeWorker` 与 `AudioEngine` 两个句柄；本文件不碰解码器，也不在 UI 线程解码。
 - `crates/rgpui-video/src/decode.rs`：`DecodeWorker` 独占 `VideoSource` 的后台解码线程 + 有界帧队列（满时丢最旧帧、seek 用 epoch 合并）；UI 只写原子控制量并按当前时间取最新可显示帧。
 - `crates/rgpui-video/src/audio.rs`：Windows 音频输出（ruzora-audio 流式解码 + cpal/WASAPI 专用线程、环形缓冲、带限多相 sinc 重采样、输出设备枚举与运行时切换）。
 - `crates/rgpui-video/src/transport_player.rs`：把任意 `SurfaceProducer` 包成带 transport 的 `Player`。
+- `crates/rgpui-video/src/media.rs`：统一导出 ruzora 的播放列表、轨道清单与媒体元数据（标签/封面/章节/时长），提供 `probe_metadata` / `probe_tracks` / `playlist_from_paths` 薄封装。
 - `crates/rgpui-video/src/controls.rs`：无头 `Transport` 状态与 HTML5 形状控制条（含全屏按钮）。
 - `crates/rgpui-video/src/shortcuts.rs`：按键映射与 seek/音量边界的纯逻辑；事件绑定与 transport
   动作应用留在 `rgpui_video.rs` 的 `shortcut_handler` / `apply_transport_shortcut`，可无头测试。
@@ -36,6 +36,7 @@
   - `ruzora_source.rs`：`video().source(...)` 语法糖的真实播放示例。
   - `multi_video.rs`：一窗两个独立 `RuzoraPlayer` 实体 + 外部统一 play/pause/seek 按钮，
     验证控制条与各实体状态同步、实体间互不串扰。
+  - `playlist_player.rs`：播放列表 / 循环模式 + 媒体元数据（标题/封面/章节/时长）面板，演示按列表切视频与多音轨/字幕轨清单。
 
 ## 关键约束
 

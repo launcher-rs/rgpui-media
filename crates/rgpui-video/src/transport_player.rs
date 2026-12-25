@@ -11,15 +11,10 @@
 
 use std::time::{Duration, Instant};
 
-use rgpui::{AsyncApp, Context, SurfaceSource, WeakEntity};
-use rgpui_video_platform::SurfaceProducer;
+use rgpui::{AsyncApp, Context, SurfaceProducer, SurfaceSource, WeakEntity};
+use ruzora_playback::SyncCorrector;
 
 use crate::Player;
-
-/// 音频位置与墙钟位置差在这个范围内不纠正，避免音频缓冲抖动造成画面来回跳。
-pub const AUDIO_SYNC_DEADBAND: Duration = Duration::from_millis(40);
-/// 单次最大校正量；超过说明音频/解码出现大故障，宁可慢慢跟也不要瞬间跳秒。
-pub const AUDIO_SYNC_MAX_CORRECTION: Duration = Duration::from_millis(250);
 
 /// 一条播放会话的时钟状态，纯数据、可脱离实体单测。
 ///
@@ -189,21 +184,22 @@ impl Clock {
 
     /// 以音频位置为主时钟校正画面：只挪动画面时钟的锚点，不回拨音频。
     ///
+    /// 死区与限幅校正统一由 [`SyncCorrector`] 计算（默认 40ms 死区、250ms 限幅）：
     /// 差值在死区内只做常规 rebase；超出时把画面位置向音频拉近，但单次最多纠正
-    /// [`AUDIO_SYNC_MAX_CORRECTION`]。画面提前则目标变小（重复上一帧），画面落后则目标
-    /// 变大（丢帧追赶）。暂停/拖动期间不纠正，避免与外部 seek 打架。
+    /// [`ruzora_playback::DEFAULT_MAX_CORRECTION_SECS`]。画面提前则目标变小（重复上一帧），
+    /// 画面落后则目标变大（丢帧追赶）。暂停/拖动期间不纠正，避免与外部 seek 打架。
     pub fn sync_to_audio(&mut self, now: Instant, audio_position: Duration) {
         if !self.is_playing() || self.scrubbing() {
             return;
         }
         let current = self.position_at(now);
-        let diff = current.as_secs_f64() - audio_position.as_secs_f64();
-        if diff.abs() <= AUDIO_SYNC_DEADBAND.as_secs_f64() {
+        let corrector = SyncCorrector::default_audio();
+        let Some(target) =
+            corrector.correction(current.as_secs_f64(), audio_position.as_secs_f64())
+        else {
             self.rebase(now);
             return;
-        }
-        let limit = AUDIO_SYNC_MAX_CORRECTION.as_secs_f64();
-        let target = current.as_secs_f64() - diff.clamp(-limit, limit);
+        };
         let upper = self
             .duration
             .map_or(f64::INFINITY, |duration| duration.as_secs_f64());
@@ -213,7 +209,21 @@ impl Clock {
     }
 }
 
-/// 心跳对时的统一入口：有可信音频主时钟时让画面跟随音频，否则回落墙钟。
+/// 只读音画差快照：画面位置减音频位置（秒），正 = 画面提前，负 = 画面落后。
+///
+/// 音频不可信（`None`）或任一位置非有限值时返回 `None`。与
+/// `ruzora_playback::SyncClock::av_sync_delta_secs` 同口径，供仍由自有时钟推进的
+/// `RuzoraPlayer` 复用同一份计算，可逐拍调用做真机量化，不修改任何时钟状态。
+pub fn av_sync_delta_secs(
+    video_position_secs: f64,
+    audio_position_secs: Option<f64>,
+) -> Option<f64> {
+    let audio = audio_position_secs?;
+    (video_position_secs.is_finite() && audio.is_finite()).then_some(video_position_secs - audio)
+}
+
+/// 心跳对时的统一入口：有可信音频主时钟时让画面跟随音频（由 `ruzora_playback`
+/// 的 [`SyncCorrector`] 做死区与限幅），否则回落墙钟。
 ///
 /// 抽成独立纯函数是为了把「心跳怎么选主时钟」这件事纳入单测——`RuzoraPlayer` 的心跳
 /// 绑在 GPU 实体上，没法在无头环境里跑。返回对时后是否在播，供心跳决定是否 notify。
@@ -633,5 +643,28 @@ mod tests {
         clock.sync_to_audio(at(t0, 1100), Duration::from_millis(780));
         assert_eq!(clock.position_at(at(t0, 1100)), Duration::from_millis(800));
         assert_eq!(clock.position_at(at(t0, 1150)), Duration::from_millis(850));
+    }
+
+    #[test]
+    fn av_sync_delta_snapshot_is_read_only_and_matches_ruzora_seam() {
+        let t0 = Instant::now();
+        let mut clock = Clock::new(None, true);
+        clock.play(t0);
+        let now = at(t0, 1000);
+        let video = clock.position_at(now).as_secs_f64();
+        // 画面 1.000s、音频 0.800s：快照为 +0.2s（画面提前）。
+        let delta = av_sync_delta_secs(video, Some(0.8));
+        assert!((delta.unwrap_or_default() - 0.2).abs() < 1e-9);
+        assert_eq!(av_sync_delta_secs(video, None), None);
+        assert_eq!(av_sync_delta_secs(f64::NAN, Some(0.8)), None);
+
+        // 与 ruzora_playback::SyncClock 的口径一致。
+        let mut sync_clock = ruzora_playback::SyncClock::default_audio_master(None, true);
+        sync_clock.play(t0);
+        let ruzora_delta = sync_clock.av_sync_delta_secs(now, Some(0.8));
+        assert!((ruzora_delta.unwrap_or_default() - delta.unwrap_or_default()).abs() < 1e-9);
+
+        // 只读：连续查询不改变时钟位置。
+        assert_eq!(clock.position_at(now), Duration::from_millis(1000));
     }
 }

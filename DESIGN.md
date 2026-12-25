@@ -51,15 +51,14 @@
 ```
 rgpui-media/
 ├── crates/
-│   ├── rgpui-video-platform/   平台接缝：re-export SurfaceProducer/SurfaceSource
-│   ├── rgpui-video/            video() 元素 + 控制条 + Player trait + RuzoraPlayer
-│   ├── rgpui-audio/            游戏音频运行时：混音总线/SFX 池/BGM 状态机/2D 声像 + 可选 cpal 真实后端/资源库
-│   └── rgpui-media-sync/        【规划】音视频同步时钟：主时钟选择、死区校正、限幅
+│   ├── rgpui-video/            video() 元素 + 控制条 + Player trait + RuzoraPlayer（重导出 SurfaceProducer/SurfaceSource）
+│   └── rgpui-audio/            游戏音频运行时：混音总线/SFX 池/BGM 状态机/2D 声像 + 可选 cpal 真实后端/资源库
 ├── examples/
 │   ├── android_video/            Android 宿主示例
 │   ├── player/                   彩条生产者
 │   ├── ruzora_player/            真实视频播放
 │   ├── multi_video/              一窗多视频
+│   ├── playlist_player/          播放列表 / 元数据 / 多轨演示
 │   └── probe_media/               无头媒体探针
 ├── docs/
 │   ├── audio-design.md           游戏音频运行时设计（rgpui-audio）
@@ -68,6 +67,11 @@ rgpui-media/
 │   └── ...
 └── DESIGN.md / TODO.md / README.md
 ```
+
+平台接缝不单独建 crate：`SurfaceProducer` / `SurfaceSource` 直接来自主仓 `rgpui`，由 `rgpui-video`
+根模块重导出；3D 视口 / 截图等生产者可直接使用 `rgpui` 的这两个类型，无需额外依赖。
+音视频同步时钟不单独建 crate：复用 `ruzora-playback` 已有的 `SyncClock` / `SyncCorrector` /
+`SyncMaster`，由 `rgpui-video` 根模块重导出并接入 `RuzoraPlayer` 的音频主时钟校正。
 
 ## 与主仓版本节奏
 

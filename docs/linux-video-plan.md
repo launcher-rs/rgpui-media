@@ -22,8 +22,8 @@ fd 交给渲染器直接导入纹理，避免走 CPU 回读再上传。
 ## 已核实的主仓接缝（`rgpui` 1.9.0）
 
 这些 API 在 `crates/rgpui/src/elements/surface/mod.rs`，均以
-`#[cfg(target_os = "linux")]` 提供，本仓 `rgpui-video-platform` 已 re-export
-`SurfaceSource` / `SurfaceProducer`，上层无需直接依赖 rgpui-linux：
+`#[cfg(target_os = "linux")]` 提供；本仓 `rgpui-video` 重导出 `SurfaceSource` / `SurfaceProducer`
+（源自 `rgpui`），上层无需直接依赖 rgpui-linux：
 
 - `DmaBufPlane { offset: u32, stride: u32 }`：单平面布局。多平面格式（NV12 的
   Y/UV、P010 等）每平面各一条 stride/offset，只给一个 stride 会在奇数宽度或
@@ -63,11 +63,10 @@ fd 交给渲染器直接导入纹理，避免走 CPU 回读再上传。
 
 ## 实现清单（按顺序）
 
-1. `crates/rgpui-video-platform`：新增 Linux-only 的 fd 持有辅助（如 `DmaBufFd`
-   newtype + release 闭包封装），只在 `#[cfg(target_os = "linux")]` 编译。
-2. 新 crate `crates/rgpui-video-linux`（或本仓内 `linux_source.rs`）：实现
-   `VaapiDecoder` / `SurfaceProducer`，产出 `SurfaceSource::DmaBuf`。VA-API 与 NVDEC
-   各一个 feature，默认 VA-API。
+1. `crates/rgpui-video-linux`（或本仓 `rgpui-video` 的 Linux 模块）：新增 Linux-only 的
+   fd 持有辅助（如 `DmaBufFd` newtype + release 闭包封装），只在 `#[cfg(target_os = "linux")]` 编译。
+2. 同一 Linux 模块：实现 `VaapiDecoder` / `SurfaceProducer`，产出 `SurfaceSource::DmaBuf`。
+   VA-API 与 NVDEC 各一个 feature，默认 VA-API。
 3. `RuzoraPlayer` 的 Linux 对应物：复用 `Player` trait、`Clock`、控制条接线；解码
    线程与队列沿用 `decode.rs` 的 trait 化成果（届时把 `DecodeWorker` 泛化到"帧源"
    而非绑定 ruzora `VideoSource`）。

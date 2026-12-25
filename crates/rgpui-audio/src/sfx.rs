@@ -97,6 +97,16 @@ impl SfxPool {
         }
     }
 
+    /// 批量归还自然结束的语音名额（通常直接传 [`AudioBackend::take_finished`] 的结果）。
+    ///
+    /// 返回实际找到并释放的句柄数；未知句柄忽略。
+    pub fn release_finished(&mut self, finished: &[VoiceId]) -> usize {
+        finished
+            .iter()
+            .filter(|voice| self.release(**voice))
+            .count()
+    }
+
     /// 清空池并返回全部活跃语音（用于暂停 / 切场景时统一停声）。
     pub fn clear(&mut self) -> Vec<VoiceId> {
         self.active.drain(..).map(|a| a.voice).collect()
@@ -163,6 +173,21 @@ mod tests {
         assert!(pool.is_empty());
         assert!(!pool.release(VoiceId::new(1)));
         assert!(pool.acquire(source("b"), VoiceId::new(2)).is_empty());
+    }
+
+    #[test]
+    fn release_finished_returns_released_count() {
+        let mut pool = SfxPool::new(4, 4);
+        assert!(pool.acquire(source("a"), VoiceId::new(1)).is_empty());
+        assert!(pool.acquire(source("b"), VoiceId::new(2)).is_empty());
+
+        assert_eq!(
+            pool.release_finished(&[VoiceId::new(1), VoiceId::new(99)]),
+            1
+        );
+        assert_eq!(pool.len(), 1);
+        assert_eq!(pool.release_finished(&[VoiceId::new(2)]), 1);
+        assert!(pool.is_empty());
     }
 
     #[test]

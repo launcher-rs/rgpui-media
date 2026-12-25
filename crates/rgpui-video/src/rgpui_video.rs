@@ -28,11 +28,13 @@ use std::time::Duration;
 
 use rgpui::{
     AnyElement, App, AppContext, Entity, EntityId, FocusHandle, InteractiveElement, IntoElement,
-    KeyDownEvent, MouseButton, ObjectFit, ParentElement, Refineable, StyleRefinement, Styled,
-    SurfaceSource, View, ViewElement, Window, div, px, rgb, rgba, surface,
+    KeyDownEvent, MouseButton, ObjectFit, ParentElement, Refineable, StyleRefinement, Styled, View,
+    ViewElement, Window, div, px, rgb, rgba, surface,
 };
 
-use rgpui_video_platform::SurfaceProducer;
+/// 平台接缝类型从主仓重新导出：视频消费方以及 3D 视口 / 截图等生产者都可直接用
+/// `rgpui_video::{SurfaceProducer, SurfaceSource}`，不单独拆 platform crate。
+pub use rgpui::{SurfaceProducer, SurfaceSource};
 
 // 音频：Windows 与开了 linux-audio 的 Linux 用真实 cpal 引擎；其余平台（含 Android）
 // 走存根。视频解码与 wgpu 上传在 Linux/Android 共用一条路径。
@@ -52,6 +54,7 @@ mod controls;
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "android"))]
 mod decode;
 mod fit;
+mod media;
 mod platform_support;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 mod ruzora_linux;
@@ -63,6 +66,11 @@ mod transport_player;
 mod wgpu_uploader;
 
 pub use audio_verify::{AudioDecodeReport, verify_bytes, verify_file};
+pub use media::{
+    Chapter, CoverArt, MediaMetadata, MediaTrackInfo, MediaTracks, Playlist, PlaylistAction,
+    PlaylistItem, RepeatMode, TrackKind, playlist_from_paths, playlist_item, probe_metadata,
+    probe_metadata_bytes, probe_tracks,
+};
 pub use platform_support::{PlatformSupport, SupportLevel, platform_support};
 
 /// 音频引擎按平台/feature 选择真实实现或存根；播放器接线对两者一致。
@@ -94,9 +102,15 @@ pub use controls::{Controls, Transport, VideoControls, video_controls};
 pub use fit::fit_size;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 pub use ruzora_linux::RuzoraPlayer;
+/// 音视频同步时钟复用 `ruzora-playback`（不单独新建 crate）；本仓统一从根模块导出，
+/// 供多视频 / 消费方直接使用同一套主时钟与校正口径。
+pub use ruzora_playback::{
+    DEFAULT_MAX_CORRECTION_SECS, DEFAULT_SYNC_DEADBAND_SECS, SyncClock, SyncConfig, SyncCorrector,
+    SyncMaster,
+};
 #[cfg(target_os = "windows")]
 pub use ruzora_source::RuzoraPlayer;
-pub use transport_player::{Clock, TransportPlayer, rebase_to_master};
+pub use transport_player::{Clock, TransportPlayer, av_sync_delta_secs, rebase_to_master};
 
 use shortcuts::{
     SEEK_STEP, ShortcutAction, VOLUME_STEP, seek_target, shortcut_for, volume_after_delta,
@@ -917,13 +931,15 @@ impl SurfaceProducer for EmptyProducer {
 
 #[cfg(test)]
 mod tests {
-    use super::{Player, ShortcutAction, apply_transport_shortcut, fitted_surface_bounds, video};
+    use super::{
+        Player, ShortcutAction, SurfaceProducer, apply_transport_shortcut, fitted_surface_bounds,
+        video,
+    };
     use rgpui::{
         AnyWindowHandle, AppContext as _, Context, DevicePixels, Entity, InputEvent, IntoElement,
         KeyDownEvent, Keystroke, ObjectFit, ParentElement, Render, Size, Styled, SurfaceSource,
         TestAppContext, Window, div, point, px, size,
     };
-    use rgpui_video_platform::SurfaceProducer;
     use std::time::Duration;
 
     struct Nothing;

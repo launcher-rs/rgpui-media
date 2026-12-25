@@ -25,6 +25,15 @@ pub(crate) struct AudioEngine {
 #[allow(dead_code)]
 impl AudioEngine {
     pub fn start(_path: &Path) -> Self {
+        Self::stub()
+    }
+
+    pub fn start_uri(_uri: &str) -> Self {
+        Self::stub()
+    }
+
+    /// 存根错误信息：区分“未编译真实引擎”与“平台未接输出”，不谎称支持。
+    fn stub() -> Self {
         #[cfg(target_os = "linux")]
         let reason =
             "Linux 音频输出未编译：需要 feature linux-audio（cpal/ALSA）与系统 libasound2-dev";

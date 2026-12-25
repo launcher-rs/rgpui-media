@@ -119,6 +119,13 @@ fn run_show<B: AudioBackend>(backend: &mut B, bgm_duration: Option<f32>, realtim
     ];
 
     for step in 0..TOTAL_STEPS {
+        // 回收自然结束的音效名额（真实后端由 mix 线程上报；SilentBackend 恒为空）。
+        let finished = backend.take_finished();
+        if !finished.is_empty() {
+            let released = pool.release_finished(&finished);
+            println!("[step {step:02}] 回收自然结束语音 {released} 个");
+        }
+
         // 中途把 BGM 总线音量从 0.7 调到 0.4，演示平方曲线（0.7²→0.49，0.4²→0.16）。
         if step == 24 {
             mixer.bus_mut(bgm_bus.clone()).set_volume(0.4);
