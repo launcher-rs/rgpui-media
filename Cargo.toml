@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/rgpui-video-platform",
     "crates/rgpui-video",
+    "crates/rgpui-audio",
     "examples/android_video",
 ]
 
@@ -27,6 +28,7 @@ redundant_clone = "deny"
 [workspace.dependencies]
 # 本仓库自己的 crate。
 rgpui-video-platform = { version = "0.1.0", path = "crates/rgpui-video-platform" }
+rgpui-audio = { version = "0.1.0", path = "crates/rgpui-audio" }
 
 # 核心走已发布的 1.9.0（含帧 release 接缝）。
 # 保持 [lib] 名与依赖写法不变，crate 内 `use rgpui::…` 无需改动。

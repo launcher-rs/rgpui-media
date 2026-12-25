@@ -1,0 +1,13 @@
+[package]
+name = "rgpui-audio"
+description = "rgpui 的游戏音频运行时：混音总线、SFX 并发池、BGM 状态机与 2D 声像（纯逻辑调度核心）"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/rgpui_audio.rs"

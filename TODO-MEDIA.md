@@ -18,22 +18,25 @@
 
 ## 媒体层新增能力（规划，按优先级）
 
-### P0 — 仓库骨架与改名（当前）
+### P0 — 仓库骨架与文档
 
-- [ ] 仓库名从 `rgpui-video` 迁移到 `rgpui-media`（crate 名 / metadata / README 三处一致）
-- [ ] GitHub 新仓库 `launcher-rs/rgpui-media`，推送起点代码
-- [ ] 顶层 `DESIGN.md` / `TODO-MEDIA.md` / `README.md`（本文件）
+- [x] 新建 GitHub 仓库 `launcher-rs/rgpui-media` 并推送起点代码（crate 名保持 `rgpui-video`，不改名）
+- [x] 顶层 `DESIGN.md` / `TODO-MEDIA.md` / `README.md`
+- [x] 媒体层文档：`docs/audio-design.md`（游戏音频运行时设计）
 
 ### P1 — 游戏音频运行时（`crates/rgpui-audio`）
 
 > 复用现有 `audio.rs` 的 cpal 输出栈，但面向游戏场景（多 BGM/SFX/混音总线）。
+> 当前状态：**纯逻辑调度骨架已落地**（零外部依赖，25 项单测 + 1 项文档测试），设计见
+> [`docs/audio-design.md`](docs/audio-design.md)。
 
-- [ ] `AudioBackend` trait：解码与输出抽象（消费 ruzora-audio + cpal）
-- [ ] `MixBus`：命名总线（bgm/sfx/voice）音量/静音路由，感知音量平方曲线
-- [ ] `SfxPool`：音效并发池（按资源限流、全局上限、最早淘汰）
-- [ ] `BgmPlayer`：BGM 状态机（淡入淡出/循环/定位）
-- [ ] `Spatial2D`：2D 声像（equal-power 曲线，pan → 左右声道增益）
-- [ ] `SilentBackend`：无设备降级（不 panic）
+- [x] `AudioBackend` trait + `SilentBackend`：输出边界抽象与无设备降级（`PlaybackParams` / `AudioError`）
+- [x] `MixBus` / `Mixer`：命名总线（bgm/sfx/voice）音量/静音路由，感知音量平方曲线
+- [x] `SfxPool`：音效并发池（按资源限流、全局上限、最早淘汰）
+- [x] `BgmPlayer`：BGM 状态机（淡入淡出/循环/定位，步进 dt 驱动）
+- [x] `Spatial2D`：2D 声像（equal-power 曲线，pan → 左右声道增益）
+- [ ] `CpalRuzoraBackend`：把 `rgpui-video/src/audio.rs` 输出栈抽成 `AudioBackend` 实现（Windows 优先，消费 ruzora-audio + cpal）
+- [ ] 资源加载：`AudioSourceId` → 解码后 PCM / 流式句柄注册与卸载
 - [ ] 示例：游戏 BGM + SFX 叠加 demo
 
 ### P2 — 音视频同步时钟（`crates/rgpui-media-sync`）
