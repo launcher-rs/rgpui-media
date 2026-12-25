@@ -59,7 +59,8 @@
 
 ### P4 — 格式与后端扩展
 
-- [ ] FFmpeg 后端（可选 feature，不进默认；已决定暂缓，不引入 ffmpeg-next / SDK / CLI 进程）
+- [x] FFmpeg 后端（可选 feature `ffmpeg`，默认关闭，不进默认依赖）——用 `ffmpeg-next` 9.1 链接 FFmpeg 9.1 shared 库实现 `FfmpegPlayer`（Windows 真机：后台解码 BGRA + D3D11 同设备上传 + cpal 音频主时钟 / seek / 暂停 / 音量 / 静音；其它平台编译占位）；`video().source(path)` 仍固定走 ruzora，调用方显式 `video().player(entity)`；示例 `ffmpeg_player`，测试 5 项同步解码/队列/音频时钟。v1 固定 1x、无字幕。构建需 BtbN `ffmpeg-n9.1` lgpl-shared + pkg-config/libclang 与 `RUSTFLAGS="-C link-arg=/STACK:33554432"`（见 `AGENTS.md`）。选 `ffmpeg-next` 而非 `rsmpeg`：后者 0.18 对 FFmpeg 8.1+ 的 `AVFormatContext` 绑定不兼容
+- [ ] GStreamer 后端（预留：独立 feature + 独立 `Player` 实现；运行时/插件部署较重，暂未开始）
 - [x] 字幕轨切换（多字幕轨）——`RuzoraPlayer` 暴露 `subtitle_tracks` / `current_subtitle_track` / `set_subtitle_track` / `subtitles_enabled`，快捷键与字幕上屏沿用现有实现
 - [x] 多音轨切换（多语言）——`RuzoraPlayer::audio_tracks()` 保留语言/编码/声道描述，新增 `current_audio_track_index` / `set_audio_track_index`，跳过无容器 ID 的轨道
 - [x] 播放列表 / 循环模式——复用 `ruzora_playback::Playlist`（含 `RepeatMode` / 随机 / 位置恢复），`rgpui-video` 根模块重导出；示例 `playlist_player`
@@ -77,7 +78,7 @@
 
 ## 明确不做
 
-- **不做解码算法**：全在 ruzora 仓库（本仓库只做 UI 集成与输出调度）
+- **不做解码算法**：默认解码全在 ruzora 仓库（本仓库只做 UI 集成与输出调度）；FFmpeg 仅作为可选 feature 的补充后端，不进默认依赖
 - **不引入 cpal 到主仓**：主仓 `rgpui` 保持纯 UI/渲染/游戏运行时
 - **不做编辑器**：本仓库是播放层，不是剪辑工具
-- **不 vendor 外部解码库**：所有解码走 ruzora（纯 Rust，咱们自己的仓库）
+- **默认不 vendor 外部解码库**：默认解码走 ruzora（纯 Rust，咱们自己的仓库）；FFmpeg 后端链接本机 FFmpeg 共享库，不提交二进制

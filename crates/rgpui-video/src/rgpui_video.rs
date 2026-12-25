@@ -56,6 +56,12 @@ mod color;
 mod controls;
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "android"))]
 mod decode;
+// 可选 FFmpeg 解码后端：默认关闭，Windows 提供真机路径，其它平台保留编译占位。
+#[cfg(all(feature = "ffmpeg", target_os = "windows"))]
+mod ffmpeg_backend;
+#[cfg(all(feature = "ffmpeg", not(target_os = "windows")))]
+#[path = "ffmpeg_backend_stub.rs"]
+mod ffmpeg_backend;
 mod fit;
 mod media;
 mod platform_support;
@@ -69,6 +75,8 @@ mod transport_player;
 mod wgpu_uploader;
 
 pub use audio_verify::{AudioDecodeReport, verify_bytes, verify_file};
+#[cfg(feature = "ffmpeg")]
+pub use ffmpeg_backend::FfmpegPlayer;
 pub use media::{
     Chapter, CoverArt, MediaMetadata, MediaTrackInfo, MediaTracks, Playlist, PlaylistAction,
     PlaylistItem, RepeatMode, TrackKind, playlist_from_paths, playlist_item, probe_metadata,
@@ -143,8 +151,8 @@ type ShortcutHandler = Box<dyn Fn(&KeyDownEvent, &mut Window, &mut App)>;
 /// 没有 transport 的生产者等于「一直在播」，没有位置可报、也没有 seek。真实播放器
 /// 只需覆写它能回答的方法；surface seam 本身保持只谈 surface。
 ///
-/// 这是解码后端的公共接缝：ruzora 与将来的 FFmpeg / VideoToolbox / VA-API 后端
-/// 都实现它，再由 [`Video::player`] 接入；视图和控制条不依赖具体解码器。
+/// 这是解码后端的公共接缝：ruzora、可选 feature `ffmpeg` 的 FfmpegPlayer 与将来的
+/// VideoToolbox / VA-API 后端都实现它，再由 [`Video::player`] 接入；视图和控制条不依赖具体解码器。
 /// 帧归还闭包：交给主仓 `Window::release_surface_after_present`，隔一个呈现周期执行。
 type FrameRelease = Box<dyn FnOnce() + 'static>;
 

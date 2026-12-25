@@ -61,6 +61,11 @@
   文件对话框、拖放与全局快捷键。`CpalRuzoraBackend` 补 `set_voice_paused` / `seek_voice` /
   `voice_position` / `voice_is_finished`，音频模式感知音量继续走平方映射；测试：ruplayer 4/4、
   rgpui-audio 36/36（含语音控制 1）。
+- FFmpeg 可选后端（2026-12-26，feature `ffmpeg` 默认关）：`FfmpegPlayer` 实现 `Player`（Windows 真机），
+  用 `ffmpeg-next` 9.1 链接 FFmpeg 9.1 shared 库；后台视频线程解 BGRA 帧进有界队列（seek 用 epoch 丢弃旧帧），
+  cpal 音频线程 + 环形缓冲，音频主时钟复用 `rebase_to_master`；`open` 同步探测尺寸/时长/是否有音轨。
+  测试 5 项（元数据探测 / 首帧转 BGRA / 首段 PCM / 队列选帧 / 音频时钟），开 feature 后 `rgpui-video` 111 项通过；
+  示例 `ffmpeg_player` 加载 `sample.mp4` 窗口存活 6 秒。v1 固定 1x、无字幕；`video().source(path)` 仍固定走 ruzora。
 - 门禁基线：默认播放器 106/106 测试（含解码线程 8、色彩映射 1、格式路由 1、设备切换重建 2、
   播放生命周期 1、帧池满退让 1、快捷键映射/边界/动作 8、感知音量曲线 2、不变调倍速 4、
   快捷键事件派发 1、宽采样格式 1、设备下标映射 1、稳定 ID 记录/非法 ID 拒绝/旧下标兼容 3、
@@ -224,11 +229,13 @@ cargo test -p rgpui-video --lib --release --features wsola-stretch audio::tests:
   （确认经 registry）；帧 release 接缝随 1.9.0 一起发布，编译验证通过。`ruzora-*` 仍是 path
   依赖（0.1.0 未发布），Cargo.lock 中无 `source` 行。待 ruzora 发布后再切版本。本仓 `publish = false`。
 
-- **FFmpeg 后端（暂缓，只留接缝）**：用户决定专注 ruzora，不引入 `ffmpeg-next` / SDK / CLI
-  进程。将来要做时实现 `Player` 并通过 `video().player(entity)` 接入，不把逻辑塞进
-  `video().source(path)`（`source()` 保持 ruzora 快捷方式）。当前环境只有 ffmpeg 可执行文件、
-  没有 include/lib，CI 也没有 SDK；若届时选原生绑定，需要另配 LGPL dev 包、`FFMPEG_DIR` /
-  vcpkg、libclang 与 DLL 分发，并注意许可证口径。
+- **FFmpeg 后端（已完成，feature `ffmpeg` 默认关）**：解除暂缓后实现 `FfmpegPlayer`（实现 `Player`，
+  由调用方 `video().player(entity)` 接入，`video().source(path)` 仍固定走 ruzora）。绑定选
+  `ffmpeg-next` 9.1（对齐 FFmpeg 9.1 且仍在维护；`rsmpeg` 0.18 在 FFmpeg 8.1+ 上
+  `AVFormatContext` 变为 opaque 导致编译失败）。本机配 BtbN `ffmpeg-n9.1-latest-win64-lgpl-shared`
+  + pkg-config + libclang 验证；Windows 构建脚本默认栈会 stack overflow，需
+  `RUSTFLAGS="-C link-arg=/STACK:33554432"`（仅开 feature 时）。v1 支持视频 BGRA 帧、cpal 音频、
+  播放/暂停、seek、音量/静音、音频主时钟；倍速与字幕留待后续。
 
 ### P3 / 明确暂缓
 

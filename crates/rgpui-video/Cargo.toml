@@ -40,6 +40,11 @@ path = "src/rgpui_video.rs"
 
 [features]
 default = []
+# FFmpeg 解码后端：可选、默认关闭，用于 ruzora 未覆盖的格式/编码。
+# 需要本机 FFmpeg 9.1 开发库（含 pkg-config .pc、头文件、导入库与 DLL），
+# 设 PKG_CONFIG / PKG_CONFIG_PATH / PATH 指向 FFmpeg shared 构建；
+# `video().source(path)` 仍固定走 ruzora，不会因本 feature 隐式切换。
+ffmpeg = ["dep:ffmpeg-next"]
 # 高质量不变调倍速：纯 Rust WSOLA，默认关闭，保持现有整帧复制/丢弃行为不变。
 wsola-stretch = ["dep:wsola"]
 # Linux 音频输出（cpal/ALSA）。默认关闭：编译需要系统 libasound2-dev，
@@ -49,6 +54,10 @@ linux-audio = ["dep:cpal"]
 [dependencies]
 wsola = { version = "0.3.0", optional = true }
 cpal = { version = "0.18", optional = true }
+# FFmpeg 安全封装（ffmpeg-sys-next 绑定），仅在 `ffmpeg` feature 下启用。
+# 选它而非 rsmpeg：rsmpeg 0.18 的绑定与 FFmpeg 8.1+ 的 AVFormatContext 布局不兼容，
+# ffmpeg-next 9.1 对齐 FFmpeg 9.1 且仍在维护。
+ffmpeg-next = { version = "9.1", optional = true }
 rgpui.workspace = true
 ruzora-audio = { workspace = true, features = ["http"] }
 ruzora-container.workspace = true
@@ -103,3 +112,9 @@ path = "examples/probe_media.rs"
 [[example]]
 name = "audio_decode_verify"
 path = "examples/audio_decode_verify.rs"
+
+# FFmpeg 后端示例依赖可选 feature；默认构建不编译它。
+[[example]]
+name = "ffmpeg_player"
+path = "examples/ffmpeg_player.rs"
+required-features = ["ffmpeg"]

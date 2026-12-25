@@ -42,7 +42,7 @@ const DEFAULT_DEVICE_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 ///
 /// 人耳对响度的感知近似为振幅的幂律，直接把滑块值当增益会让低音量段过于突兀。
 /// 这里用平方曲线：50% 滑块约为 -12 dB，低段调节更细；0 与 1 仍精确对应静音和原音量。
-fn volume_gain(volume: f32) -> f32 {
+pub(crate) fn volume_gain(volume: f32) -> f32 {
     let volume = if volume.is_finite() {
         volume.clamp(0.0, 1.0)
     } else {

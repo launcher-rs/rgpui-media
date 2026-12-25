@@ -22,7 +22,7 @@ rgpui 的**媒体播放层**：视频元素、音频输出、字幕轨与音视�
 
 | crate | 职责 | 状态 |
 |---|---|---|
-| `rgpui-video` | `Player` trait、`video()` 元素、默认 HTML5 控制条、`RuzoraPlayer`；根模块重导出 `SurfaceProducer` / `SurfaceSource` | 已落地 |
+| `rgpui-video` | `Player` trait、`video()` 元素、默认 HTML5 控制条、`RuzoraPlayer`；可选 feature `ffmpeg` 提供 `FfmpegPlayer`；根模块重导出 `SurfaceProducer` / `SurfaceSource` | 已落地 |
 | `rgpui-audio` | 游戏音频运行时：混音总线、SFX 并发池、BGM 状态机、2D 声像；默认纯逻辑零依赖，`ruzora-resources` 资源库 + `cpal-backend` 真实输出后端按 feature 启用 | 已落地 |
 | `ruplayer` | 桌面参考播放器二进制：音视频播放、播放列表/循环/随机、元数据与封面、章节跳转、字幕/多音轨、文件对话框与拖放 | 已落地 |
 
@@ -106,6 +106,33 @@ cargo run --offline -p ruplayer -- --help
 
 音频-only 模式复用 `CpalRuzoraBackend` 的语音控制（暂停 / 定位 / 位置 / 结束检测），
 倍速固定 1x；后续计划见 [`TODO-MEDIA.md`](TODO-MEDIA.md) 的 P5 章节。
+
+## 可选 FFmpeg 后端（feature `ffmpeg`，默认关闭）
+
+默认解码全部走 ruzora；需要播放 ruzora 尚未覆盖的容器/编码时，可开启可选 feature `ffmpeg`
+（`ffmpeg-next` 9.1 链接本机 FFmpeg 9.1 shared 库），显式创建 `FfmpegPlayer` 实体接入：
+
+```rust
+use rgpui_video::{FfmpegPlayer, video};
+
+let player = cx.new(|cx| {
+    let mut player = FfmpegPlayer::open("movie.wmv").expect("打开失败");
+    player.start_heartbeat(cx);
+    player.play();
+    player
+});
+video().player(player).controls(true)
+```
+
+```sh
+# 需本机 FFmpeg 9.1 shared 构建与 pkg-config/libclang 环境，完整变量见 AGENTS.md
+cargo test -p rgpui-video --features ffmpeg --lib
+cargo run -p rgpui-video --features ffmpeg --example ffmpeg_player -- sample.mp4
+```
+
+当前真机路径限 Windows：后台线程解码 BGRA 帧 + D3D11 同设备上传 + cpal 音频主时钟（支持播放/暂停、
+seek、音量/静音；v1 固定 1x 倍速、无字幕）。其它平台开启 feature 可编译但 `open` 返回不支持。
+`video().source(path)` 仍固定走 ruzora，不会因该 feature 隐式切换后端。
 
 ## 门禁
 

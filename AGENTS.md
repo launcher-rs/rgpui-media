@@ -14,7 +14,9 @@
 - 真实视频当前只在 Windows 接通；macOS / Linux 不实现真机路径，但要保证对应 CI 能编译。
 - `Player` trait 是后端接缝：FFmpeg / VideoToolbox / VA-API 等解码后端实现它后用
   `video().player(entity)` 接入。`video().source(path)` 专指 ruzora 快捷方式，不要让它
-  根据 feature 隐式切换后端；用户已决定暂缓 FFmpeg，不引入 `ffmpeg-next`/SDK/CLI 进程。
+  根据 feature 隐式切换后端。FFmpeg 可选后端（feature `ffmpeg`，默认关）用 `ffmpeg-next` 9.1
+  链接本机 FFmpeg 共享库（不引 CLI 进程），当前只有 Windows 真机路径（`FfmpegPlayer`），
+  其它平台保留可编译占位；GStreamer 仍是后续可选方向。
 - 本仓 CI 在 `.github/workflows/ci.yml`：Windows job 跑 fmt/clippy/test/build examples（WARP 真跑），
   macOS/Linux job 只 `cargo check --lib`。只剩 `ruzora` 是 path 依赖，本仓与 `../ruzora` 两个
   checkout 落成兄弟目录即可；rgpui 系列用 registry 1.9.0，CI 不再 checkout 主仓工作树。
@@ -23,6 +25,7 @@
 
 - `crates/rgpui-video/src/rgpui_video.rs`：`Video` 元素、`Player` trait、`FrameReader`、`BorrowedDeviceFrame`（paint 期取帧）、默认控制条；根模块重导出 `rgpui::{SurfaceProducer, SurfaceSource}`（不单独拆 platform crate，3D 视口 / 截图等可直接使用 `rgpui` 的类型）。
 - `crates/rgpui-video/src/ruzora_source.rs`：Windows 的 `RuzoraPlayer`，编排时钟/控制条/纹理上传，持有 `DecodeWorker` 与 `AudioEngine` 两个句柄；本文件不碰解码器，也不在 UI 线程解码。
+- `crates/rgpui-video/src/ffmpeg_backend.rs`：可选 feature `ffmpeg` 的 `FfmpegPlayer`（Windows：后台视频线程解 BGRA 帧进有界队列、cpal 音频线程 + 环形缓冲、D3D11 同设备上传（复用 `ruzora_source::Uploader`）、音频主时钟 / seek / 暂停 / 音量）；`ffmpeg_backend_stub.rs` 为其它平台的编译占位。
 - `crates/rgpui-video/src/decode.rs`：`DecodeWorker` 独占 `VideoSource` 的后台解码线程 + 有界帧队列（满时丢最旧帧、seek 用 epoch 合并）；UI 只写原子控制量并按当前时间取最新可显示帧。
 - `crates/rgpui-video/src/audio.rs`：Windows 音频输出（ruzora-audio 流式解码 + cpal/WASAPI 专用线程、环形缓冲、带限多相 sinc 重采样、输出设备枚举与运行时切换）。
 - `crates/rgpui-video/src/transport_player.rs`：把任意 `SurfaceProducer` 包成带 transport 的 `Player`。
@@ -38,6 +41,7 @@
   - `multi_video.rs`：一窗两个独立 `RuzoraPlayer` 实体 + 外部统一 play/pause/seek 按钮，
     验证控制条与各实体状态同步、实体间互不串扰。
   - `playlist_player.rs`：播放列表 / 循环模式 + 媒体元数据（标题/封面/章节/时长）面板，演示按列表切视频与多音轨/字幕轨清单。
+  - `ffmpeg_player.rs`：FFmpeg 后端示例（`required-features = ["ffmpeg"]`），显式 `video().player(FfmpegPlayer 实体)`。
 
 ## 关键约束
 
@@ -91,6 +95,26 @@ python ../rgpui/scripts/agent-audit.py --json --deny warn
 
 Windows 上 CI / 本地都用 `--offline`；新增依赖前确认本地缓存与 CI 都能拉到。只改文档不需要编译。演示截图、stderr 日志等临时产物放 `target/`，不要提交。
 
+### 可选 FFmpeg 后端（feature `ffmpeg`，默认关闭）
+
+- 依赖 `ffmpeg-next = "9.1"`（`ffmpeg-sys-next` 绑定），默认 feature 不启用，默认 CI 门禁不编译它。
+- 本机需 FFmpeg 9.1 **shared** 构建（推荐 BtbN `ffmpeg-n9.1-latest-win64-lgpl-shared-9.1.zip`，LGPL 避免与仓库 Apache-2.0 再分发冲突），其中 `lib/pkgconfig`、`lib/*.lib`、`include/`、`bin/*.dll` 都要有。
+- Windows 构建/测试/运行环境变量（示例路径按本机调整）：
+
+```powershell
+$ff = 'C:\code\tools\ffmpeg-btbn\ffmpeg-n9.1-latest-win64-lgpl-shared-9.1'
+$env:PKG_CONFIG_PATH = "$ff\lib\pkgconfig"
+$env:PKG_CONFIG = 'F:\language\msys64\mingw64\bin\pkg-config.exe'  # 指向任意 pkg-config.exe
+$env:LIBCLANG_PATH = 'C:\Program Files\LLVM\bin'                  # bindgen 需要 libclang
+$env:PATH = "$ff\bin;C:\Program Files\LLVM\bin;$env:PATH"         # 运行期需 DLL
+$env:RUSTFLAGS = '-C link-arg=/STACK:33554432'                    # 见已知坑：bindgen 栈溢出
+cargo test -p rgpui-video --features ffmpeg --lib
+cargo run -p rgpui-video --features ffmpeg --example ffmpeg_player -- [视频路径]
+```
+
+- 不用 `rsmpeg`：0.18 的绑定在 FFmpeg 8.1+ 上 `AVFormatContext` 变为 opaque（字段访问编译失败）；`ffmpeg-next` 9.1 对齐 FFmpeg 9.1 且仍在维护。
+- FFmpeg 后端不改变 `video().source(path)` 语义：调用方要显式创建 `FfmpegPlayer` 实体并 `video().player(entity)`；暂不支持倍速与字幕叠加（v1 固定 1x、无字幕）。
+
 ### Android 平台（full，已真机验证）
 
 - 平台规范见 `docs/plugin-platform-spec.md`；本仓走查见 `docs/plugin-platform-audit-video.md`；
@@ -125,3 +149,4 @@ Windows 上 CI / 本地都用 `--offline`；新增依赖前确认本地缓存与
 - `ID3D11Texture2D::GetDesc()` 在 windows 0.62 需要传 `&mut D3D11_TEXTURE2D_DESC`，不是返回值。
 - D3D11 纹理等 COM 对象释放后地址会被分配器立即复用；设备切换测试别断言纹理指针变化，要用 `ID3D11DeviceChild::GetDevice()` 验证纹理归属新设备（地址复用会让「指针必须不同」的断言偶发失败）。
 - 显式 `expect` 会被 crate lint 拒绝；诊断临时代码提交前必须清掉。
+- FFmpeg 后端构建坑：`ffmpeg-sys-next` 的 bindgen 在 Windows 默认构建脚本栈（1 MB）上解析 FFmpeg 头会 `STATUS_STACK_OVERFLOW`，需 `RUSTFLAGS="-C link-arg=/STACK:33554432"`（仅开 `ffmpeg` feature 时）；`pkg-config.exe` 用 `PKG_CONFIG` 绝对路径传，别把 MSYS `mingw64\bin` 塞进 `PATH`（会污染 clang 头文件搜索）；FFmpeg 9.1 用 `ffmpeg-next` 9.1，不要用 `rsmpeg` 0.18。

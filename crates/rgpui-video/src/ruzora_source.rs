@@ -67,7 +67,7 @@ struct Slot {
 ///
 /// 与 [`YuvUploader`] 一样在 paint 期借用窗口渲染设备建纹理，产出 local 帧；
 /// 不再走自建 WARP + legacy DXGI 共享句柄，避免跨适配器导入失败。
-struct Uploader {
+pub(crate) struct Uploader {
     /// 当前槽位所属设备；换设备时整批重建，避免拿旧设备指针。
     device_ptr: isize,
     context: Option<ID3D11DeviceContext>,
@@ -80,7 +80,7 @@ struct Uploader {
 }
 
 impl Uploader {
-    fn new(width: u32, height: u32) -> Result<Self, String> {
+    pub(crate) fn new(width: u32, height: u32) -> Result<Self, String> {
         if width == 0 || height == 0 {
             return Err("视频尺寸必须非零".to_string());
         }
@@ -98,7 +98,7 @@ impl Uploader {
     }
 
     /// 槽位必须属于当前借到的渲染设备；没有设备时返回错误，由调用方降级。
-    fn ensure_slots(
+    pub(crate) fn ensure_slots(
         &mut self,
         device: &ID3D11Device,
         context: &ID3D11DeviceContext,
@@ -161,7 +161,10 @@ impl Uploader {
     ///
     /// `Ok(None)` 表示帧池在途已满（GPU 可能还在采样旧帧）——此时沿用 last-good，
     /// 不强行覆写槽位。租约在 acquire 时拿到，归还闭包交给主仓隔一帧执行。
-    fn upload(&mut self, bgra: &[u8]) -> Result<Option<(SurfaceSource, FrameRelease)>, String> {
+    pub(crate) fn upload(
+        &mut self,
+        bgra: &[u8],
+    ) -> Result<Option<(SurfaceSource, FrameRelease)>, String> {
         let context = self
             .context
             .as_ref()
@@ -263,7 +266,7 @@ impl YuvUploader {
     }
 
     /// 槽位必须属于当前借到的渲染设备；没有设备时返回错误，由调用方降级。
-    fn ensure_slots(
+    pub(crate) fn ensure_slots(
         &mut self,
         device: &ID3D11Device,
         context: &ID3D11DeviceContext,

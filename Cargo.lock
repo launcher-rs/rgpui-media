@@ -2191,6 +2191,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "ffmpeg-next"
+version = "9.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "041fc1d1e9e6f62e03f52d8a2b1cc138d799defbaf7a9d69ddde78c97fb06e97"
+dependencies = [
+ "bitflags 2.13.2",
+ "ffmpeg-sys-next",
+ "libc",
+]
+
+[[package]]
+name = "ffmpeg-sys-next"
+version = "9.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "226c264da7fce6bd034bfc0b20f87ce4ecc97b3294c407503557910c05e43588"
+dependencies = [
+ "bindgen",
+ "cc",
+ "libc",
+ "num_cpus",
+ "pkg-config",
+ "vcpkg",
+]
+
+[[package]]
 name = "fiat-crypto"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5872,6 +5897,7 @@ name = "rgpui-video"
 version = "0.1.0"
 dependencies = [
  "cpal",
+ "ffmpeg-next",
  "rgpui",
  "rgpui-platform",
  "rgpui-wgpu",
@@ -6301,7 +6327,7 @@ checksum = "679f76f8d37b64e49d9820245aea31d83d76ddf5e58487b026174066c105ff3b"
 
 [[package]]
 name = "ruzora-audio"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "opus-rs",
  "opuscule",
@@ -6317,7 +6343,7 @@ dependencies = [
 
 [[package]]
 name = "ruzora-codec"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "oxideav-core",
@@ -6340,7 +6366,7 @@ dependencies = [
 
 [[package]]
 name = "ruzora-container"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "aes",
  "bytes",
@@ -6358,7 +6384,7 @@ dependencies = [
 
 [[package]]
 name = "ruzora-core"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "thiserror 2.0.24",
@@ -6366,7 +6392,7 @@ dependencies = [
 
 [[package]]
 name = "ruzora-playback"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "ruzora-codec",
@@ -6380,7 +6406,7 @@ dependencies = [
 
 [[package]]
 name = "ruzora-subtitle"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "ab_glyph",
  "ruzora-core",
@@ -6390,7 +6416,7 @@ dependencies = [
 
 [[package]]
 name = "ruzora-video"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "image",
@@ -7837,6 +7863,12 @@ name = "value-bag"
 version = "1.14.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2799ffb329a792ecfd902b71306c8a815a6ef1c0470fa9953a6aa4d4cecbe511"
+
+[[package]]
+name = "vcpkg"
+version = "0.2.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "version-compare"
