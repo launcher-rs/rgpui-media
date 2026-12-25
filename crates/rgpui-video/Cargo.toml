@@ -1,0 +1,96 @@
+[package]
+name = "rgpui-video"
+description = "rgpui 的视频视图：Player、transport 与可替换控制条"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# 平台支持声明（规范见 docs/plugin-platform-spec.md）。三处矩阵之一：
+# Cargo.toml metadata / lib.rs 文档 / README 必须一致。
+[package.metadata.rgpui]
+schema = 1
+plugin = "video"
+
+# 配套依赖：video() 返回主仓 element，消费方光声明本 crate 编不过。
+# 详见 docs/plugin-platform-spec.md §7.1。Cargo 不会自动装，需消费方自己声明。
+[package.metadata.rgpui.requires]
+rgpui = ">=1.9.0, <2"
+rgpui-platform = ">=1.9.0, <2"
+
+[package.metadata.rgpui.platforms]
+windows = { level = "full", backend = "ruzora-d3d11", since = "0.1.0",
+            evidence = "README.md#门禁" }
+linux   = { level = "full", backend = "ruzora-wgpu-cpu", since = "0.1.0",
+            capabilities = { video = "full", audio = "stub" },
+            note = "开启 linux-audio feature 后音频为 full（需 libasound2-dev）",
+            evidence = "docs/linux-test-machine-guide.md" }
+macos   = { level = "compile-only", backend = "none",
+            note = "无真机解码路径；source() 降级为空画面，请用 player()/producer() 自带帧来源" }
+android = { level = "full", backend = "ruzora-wgpu-cpu", since = "0.1.0",
+            capabilities = { video = "full", audio = "stub" },
+            note = "NDK 编译 + 真机 smoke 已验证；音频未接输出，视频照常播",
+            evidence = "docs/android-device-report.md" }
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/rgpui_video.rs"
+
+[features]
+default = []
+# 高质量不变调倍速：纯 Rust WSOLA，默认关闭，保持现有整帧复制/丢弃行为不变。
+wsola-stretch = ["dep:wsola"]
+# Linux 音频输出（cpal/ALSA）。默认关闭：编译需要系统 libasound2-dev，
+# 且当前 CI / 开发机可能没有 ALSA 头文件；视频路径不依赖它。
+linux-audio = ["dep:cpal"]
+
+[dependencies]
+wsola = { version = "0.3.0", optional = true }
+cpal = { version = "0.18", optional = true }
+rgpui.workspace = true
+rgpui-video-platform.workspace = true
+ruzora-audio = { workspace = true, features = ["http"] }
+ruzora-playback = { workspace = true, features = ["http"] }
+ruzora-video.workspace = true
+
+[dev-dependencies]
+# 只在测试构建打开主仓的 TestAppContext；正常依赖仍走最小 feature 集。
+rgpui = { workspace = true, features = ["test-support"] }
+rgpui-platform.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+cpal = "0.18"
+rgpui-windows.workspace = true
+windows.workspace = true
+
+[target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
+# 同设备 wgpu 纹理上传：downcast 窗口借出的 WgpuRenderDevice 需要 wgpu 类型。
+# Linux 与 Android 都用 wgpu 渲染，共享这条上传路径。
+rgpui-wgpu.workspace = true
+wgpu.workspace = true
+
+[[example]]
+name = "player"
+path = "examples/player.rs"
+
+[[example]]
+name = "ruzora_player"
+path = "examples/ruzora_player.rs"
+
+[[example]]
+name = "ruzora_source"
+path = "examples/ruzora_source.rs"
+
+[[example]]
+name = "multi_video"
+path = "examples/multi_video.rs"
+
+[[example]]
+name = "probe_media"
+path = "examples/probe_media.rs"
+
+[[example]]
+name = "audio_decode_verify"
+path = "examples/audio_decode_verify.rs"

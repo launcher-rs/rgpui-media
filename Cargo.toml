@@ -1,0 +1,53 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/rgpui-video-platform",
+    "crates/rgpui-video",
+    "examples/android_video",
+]
+
+# wsola 在 opt-level=0 时明显偏慢；只在启用可选倍速后端时生效。
+[profile.dev.package.wsola]
+opt-level = 3
+
+[workspace.package]
+edition = "2024"
+license = "Apache-2.0"
+version = "0.1.0"
+
+[workspace.lints.rust]
+unexpected_cfgs = { level = "allow" }
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+declare_interior_mutable_const = "deny"
+redundant_clone = "deny"
+
+[workspace.dependencies]
+# 本仓库自己的 crate。
+rgpui-video-platform = { version = "0.1.0", path = "crates/rgpui-video-platform" }
+
+# 核心走已发布的 1.9.0（含帧 release 接缝）。
+# 保持 [lib] 名与依赖写法不变，crate 内 `use rgpui::…` 无需改动。
+rgpui = { version = "1.9.0", default-features = false }
+rgpui-platform = "1.9.0"
+rgpui-windows = "1.9.0"
+
+# 纯 Rust 解码栈：ruzora 提供 MP4 解复用与 H.264/AV1 解码。
+ruzora-audio = { path = "../ruzora/crates/ruzora-audio" }
+ruzora-playback = { path = "../ruzora/crates/ruzora-playback" }
+ruzora-video = { path = "../ruzora/crates/ruzora-video" }
+
+# Linux 同设备纹理上传接缝（WgpuRenderDevice）与 wgpu 类型。
+rgpui-wgpu = "1.9.0"
+wgpu = "31.0.1"
+
+# Windows 共享纹理上传（只用于 ruzora 视频源）。
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+] }

@@ -1,0 +1,75 @@
+# rgpui-media 设计目标
+
+> 起点代码：本仓库初始内容复制自 `rgpui-video`（视频元素 + ruzora 解码接入），
+> 在其基础上扩展为「媒体播放层」完整框架。原仓库 `rgpui-video` 不动。
+
+## 定位
+
+**媒体播放层**：在 rgpui 的 UI/渲染/事件之上，提供视频、音频、字幕与音视频同步能力。
+
+与主仓 `rgpui` 的边界：
+- `rgpui`（主仓）：UI 框架、2D 渲染、游戏运行时（`rgpui-render` / `rgpui-play` / `rgpui-character`）——**不碰音视频解码与输出**
+- `rgpui-media`（本仓库）：视频元素、音频输出、字幕轨、音视频同步——**只碰媒体播放**
+- `ruzora`（独立仓库）：纯 Rust 解码框架——**不碰 UI**
+
+依赖方向（单向，无环）：
+```
+应用 → rgpui-media → rgpui（registry 已发布版本）
+                 ↘ ruzora-audio / ruzora-video / ruzora-playback
+                 ↘ cpal（实时输出）
+```
+
+## 核心设计原则
+
+### 1. 解码与 UI 分离
+
+解码（ruzora）、输出（cpal/声卡）、UI 集成（video() 元素）三层正交。
+本仓库只做 UI 集成 + 输出调度，不做解码算法（解码全在 ruzora）。
+
+### 2. 后端可替换
+
+`Player` trait 是唯一的解码后端入口：
+- 当前后端：ruzora（纯 Rust）
+- 未来可接入：FFmpeg / VideoToolbox / Android MediaCodec / iOS AVFoundation
+- 换后端不需要改 `video()` 元素或控制条
+
+### 3. 平台降级链
+
+每个平台按能力分级（`full` / `compile-only` / `stub`），不承诺不支持的功能：
+- 无设备/无解码能力时降级为空画面或静音，不 panic
+- 调用方先查 `platform_support()`，再决定走 `source()` 还是 `player()` 自带帧来源
+
+### 4. 实时输出与 UI 线程隔离
+
+- UI 线程只写控制原子量（播放/暂停、音量、seek），不碰声卡
+- 音频线程：解码 + 环形缓冲 + cpal 回调
+- 视频线程：解码 + 帧池 + GPU 上传
+- 音视频同步以音频为主时钟（无音轨时回落墙钟）
+
+## 仓库结构（目标态）
+
+```
+rgpui-media/
+├── crates/
+│   ├── rgpui-video-platform/   平台接缝：re-export SurfaceProducer/SurfaceSource
+│   ├── rgpui-video/            video() 元素 + 控制条 + Player trait + RuzoraPlayer
+│   ├── rgpui-audio/             【规划】游戏音频运行时：BGM/SFX/混音总线/2D 声像
+│   └── rgpui-media-sync/        【规划】音视频同步时钟：主时钟选择、死区校正、限幅
+├── examples/
+│   ├── android_video/            Android 宿主示例
+│   ├── player/                   彩条生产者
+│   ├── ruzora_player/            真实视频播放
+│   ├── multi_video/              一窗多视频
+│   └── probe_media/               无头媒体探针
+├── docs/
+│   ├── plugin-platform-spec.md   平台插件规范
+│   ├── consumer-integration.md   消费方集成指南
+│   └── ...
+└── DESIGN.md / TODO.md / README.md
+```
+
+## 与主仓版本节奏
+
+- 主仓 `rgpui` 当前版本线：**1.9.1**（音视频功能暂不推进）
+- 本仓库通过 registry 依赖 `rgpui = ">=1.9.0, <2"`
+- 本仓库自己的版本从 `0.1.0` 起步，独立演进

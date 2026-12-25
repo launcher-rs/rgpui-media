@@ -1,0 +1,25 @@
+[package]
+name = "android_video"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "rgpui-video 的 Android 真机验证宿主：播放 sample.mp4 验证 ruzora 解码 + wgpu 同设备上传"
+
+[lib]
+name = "android_video"
+crate-type = ["cdylib", "rlib"]
+path = "src/lib.rs"
+
+[dependencies]
+rgpui.workspace = true
+rgpui-video = { path = "../../crates/rgpui-video" }
+log = "0.4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+rgpui-android = "1.9.0"
+android-activity = { version = "0.6", features = ["native-activity"] }
+android_logger = "0.15"
+
+[lints]
+workspace = true

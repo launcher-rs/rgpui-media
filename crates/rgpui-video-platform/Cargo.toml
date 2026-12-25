@@ -1,0 +1,16 @@
+[package]
+name = "rgpui-video-platform"
+description = "音视频生产者的平台接缝：帧与格式词汇，不含任何图形 API"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/rgpui_video_platform.rs"
+
+[dependencies]
+rgpui.workspace = true
