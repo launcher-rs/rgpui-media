@@ -28,6 +28,7 @@
 - `crates/rgpui-video/src/transport_player.rs`：把任意 `SurfaceProducer` 包成带 transport 的 `Player`。
 - `crates/rgpui-video/src/media.rs`：统一导出 ruzora 的播放列表、轨道清单与媒体元数据（标签/封面/章节/时长），提供 `probe_metadata` / `probe_tracks` / `playlist_from_paths` 薄封装。
 - `crates/rgpui-video/src/controls.rs`：无头 `Transport` 状态与 HTML5 形状控制条（含全屏按钮）。
+- `crates/ruplayer/`：桌面参考播放器二进制（音视频播放、播放列表/循环/随机、元数据/封面/章节、字幕/多音轨、文件对话框/拖放/快捷键）；音频-only 通过 `AudioPlayer`（持有 `CpalRuzoraBackend` 并实现 `Player`）复用 `video_controls`。改公开 API 时同步检查 ruplayer 是否仍编译并运行。
 - `crates/rgpui-video/src/shortcuts.rs`：按键映射与 seek/音量边界的纯逻辑；事件绑定与 transport
   动作应用留在 `rgpui_video.rs` 的 `shortcut_handler` / `apply_transport_shortcut`，可无头测试。
 - `examples/`：
@@ -84,6 +85,7 @@ cargo clippy --offline --workspace --all-targets -- -D warnings
 cargo test --offline -p rgpui-video
 cargo build --offline -p rgpui-video --example ruzora_player
 cargo run --offline -p rgpui-video --example ruzora_player -- [视频路径]
+cargo run --offline -p ruplayer -- [媒体路径...]
 python ../rgpui/scripts/agent-audit.py --json --deny warn
 ```
 
@@ -93,8 +95,9 @@ Windows 上 CI / 本地都用 `--offline`；新增依赖前确认本地缓存与
 
 - 平台规范见 `docs/plugin-platform-spec.md`；本仓走查见 `docs/plugin-platform-audit-video.md`；
   真机背书见 `docs/android-device-report.md`。三处矩阵（metadata / crate 文档 / README）必须一致。
-- Android 与 Linux 共用 ruzora 解码 + wgpu 同设备上传路径；音频走 `audio_stub`（未接输出）。
-  cfg 判定用 `any(target_os = "linux", target_os = "android")`，不要把 Android 归到 generic 降级分支。
+- Android 与 Linux 共用 ruzora 解码 + wgpu 同设备上传路径；Android 音频固定走 cpal/AAudio
+  （`android-activity` 已初始化 `ndk-context`，minSdk 26 对齐），Linux 音频开启 `linux-audio`
+  feature 走 cpal/ALSA、默认走 `audio_stub`。cfg 判定用 `any(target_os = "linux", target_os = "android")`，不要把 Android 归到 generic 降级分支。
 - **交叉编译通过不等于能出画面**：主仓两处 `#[cfg(target_os = "linux")]` 曾漏掉 Android
   （`with_render_device` 与 wgpu `draw_surfaces`），真机黑屏才暴露。新增平台时沿
   解码→借设备→上传→渲染采样→输出逐层核对 cfg，并跑真机 smoke。

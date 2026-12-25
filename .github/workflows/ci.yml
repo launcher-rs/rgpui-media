@@ -48,6 +48,7 @@ jobs:
         run: |
           cargo fmt -p rgpui-video -- --check
           cargo fmt -p rgpui-audio -- --check
+          cargo fmt -p ruplayer -- --check
           cargo fmt -p android_video -- --check
 
       - name: cargo clippy

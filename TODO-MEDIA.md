@@ -53,7 +53,7 @@
 ### P3 — 平台扩展
 
 - [ ] macOS：Metal 解码路径（当前 compile-only，降级空画面）
-- [ ] Android：音频输出接通（当前解码已验证，输出存根）
+- [x] Android：音频输出接通——cpal/AAudio 接入（API 26+），真机验证轨道创建/48kHz 写入/自然结束与 `platform_support().has_audio() == true`，详见 `docs/android-device-report.md`
 - [ ] Linux：`linux-audio` feature 真机验证（ALSA）
 - [ ] iOS：AVFoundation 后端（未来）
 
@@ -64,6 +64,16 @@
 - [x] 多音轨切换（多语言）——`RuzoraPlayer::audio_tracks()` 保留语言/编码/声道描述，新增 `current_audio_track_index` / `set_audio_track_index`，跳过无容器 ID 的轨道
 - [x] 播放列表 / 循环模式——复用 `ruzora_playback::Playlist`（含 `RepeatMode` / 随机 / 位置恢复），`rgpui-video` 根模块重导出；示例 `playlist_player`
 - [x] 媒体元数据（封面 / 章节 / 时长）——复用 `ruzora_container::probe_metadata`，提供 `probe_metadata` / `probe_metadata_bytes` / `playlist_item` / `playlist_from_paths` 并重导出 `MediaMetadata` / `Chapter` / `CoverArt`
+
+### P5 — 参考播放器 `ruplayer`
+
+- [x] 新增 `crates/ruplayer` 二进制：视频（`RuzoraPlayer` + `video()`）与音频-only（`CpalRuzoraBackend` 实现 `Player` 复用 `video_controls`）统一播放
+- [x] 播放列表（打开/添加/点击切歌/片尾自动切歌）、循环（关/列表/单曲）、随机；媒体信息面板（标签、封面缩略图、章节点击跳转）；字幕/多音轨按钮与状态
+- [x] 文件对话框（打开/添加）、拖放文件、窗口按主显示器适配；全局快捷键（空格、←/→、↑/↓、M、F、N/P、L、I、C/Shift+C、A、R、S、Ctrl+O）
+- [x] `CpalRuzoraBackend` 补充单语音控制 API：`set_voice_paused` / `seek_voice` / `voice_position` / `voice_is_finished`；音频-only 感知音量沿用平方映射
+- [ ] 音频倍速（当前音频-only 固定 1x；复用 `rgpui-video` 的 WSOLA 思路或下沉到 ruzora，不在混音回调里变调）
+- [ ] 播放列表持久化（最近播放 / 拖拽排序 / 删除条目）与系统媒体键 / 托盘 / 字幕样式设置
+- [ ] 视频轨道菜单与字幕菜单改成弹出式面板（当前为信息栏按钮 + 快捷键）
 
 ## 明确不做
 

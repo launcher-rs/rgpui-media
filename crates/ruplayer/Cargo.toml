@@ -1,0 +1,20 @@
+[package]
+name = "ruplayer"
+description = "rgpui-media 的桌面参考播放器：音视频播放、播放列表、字幕与多轨"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "ruplayer"
+path = "src/main.rs"
+
+[dependencies]
+rgpui.workspace = true
+rgpui-platform.workspace = true
+rgpui-video.workspace = true
+rgpui-audio = { workspace = true, features = ["cpal-backend"] }

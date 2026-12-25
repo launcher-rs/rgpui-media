@@ -52,7 +52,8 @@
 rgpui-media/
 ├── crates/
 │   ├── rgpui-video/            video() 元素 + 控制条 + Player trait + RuzoraPlayer（重导出 SurfaceProducer/SurfaceSource）
-│   └── rgpui-audio/            游戏音频运行时：混音总线/SFX 池/BGM 状态机/2D 声像 + 可选 cpal 真实后端/资源库
+│   ├── rgpui-audio/            游戏音频运行时：混音总线/SFX 池/BGM 状态机/2D 声像 + 可选 cpal 真实后端/资源库
+│   └── ruplayer/               桌面参考播放器二进制：音视频 / 播放列表 / 元数据 / 字幕与多轨
 ├── examples/
 │   ├── android_video/            Android 宿主示例
 │   ├── player/                   彩条生产者

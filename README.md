@@ -24,6 +24,7 @@ rgpui 的**媒体播放层**：视频元素、音频输出、字幕轨与音视�
 |---|---|---|
 | `rgpui-video` | `Player` trait、`video()` 元素、默认 HTML5 控制条、`RuzoraPlayer`；根模块重导出 `SurfaceProducer` / `SurfaceSource` | 已落地 |
 | `rgpui-audio` | 游戏音频运行时：混音总线、SFX 并发池、BGM 状态机、2D 声像；默认纯逻辑零依赖，`ruzora-resources` 资源库 + `cpal-backend` 真实输出后端按 feature 启用 | 已落地 |
+| `ruplayer` | 桌面参考播放器二进制：音视频播放、播放列表/循环/随机、元数据与封面、章节跳转、字幕/多音轨、文件对话框与拖放 | 已落地 |
 
 平台接缝不单独建 crate：`SurfaceProducer` / `SurfaceSource` 直接来自主仓 `rgpui`，由 `rgpui-video`
 根模块重导出，供视频消费方与 3D 视口 / 截图等生产者复用。
@@ -42,7 +43,7 @@ rgpui 的**媒体播放层**：视频元素、音频输出、字幕轨与音视�
 | Windows | `full`（ruzora + D3D11） | `full`（cpal/WASAPI） | CI windows job，WARP 真跑 |
 | Linux | `full`（ruzora + wgpu CPU 上传） | `stub`（需 `linux-audio` feature） | CI check job |
 | macOS | `compile-only`（降级空画面） | 无 | CI check job |
-| Android | `full`（ruzora + wgpu CPU 上传） | `stub`（解码已验证、输出未接） | NDK 编译 + 真机 smoke |
+| Android | `full`（ruzora + wgpu CPU 上传） | `full`（cpal/AAudio，API 26+） | NDK 编译 + 真机 smoke（含 AAudio 输出） |
 
 ## 快速开始
 
@@ -84,6 +85,27 @@ cargo test -p rgpui-audio --features cpal-backend
 
 默认 feature 不引入 cpal / ruzora-audio，无声卡或未接输出平台可用 `SilentBackend` 降级。
 详见 [`docs/audio-design.md`](docs/audio-design.md)。
+
+## 参考播放器 ruplayer
+
+`crates/ruplayer` 是本仓库 dogfooding 的桌面播放器（参考主流播放器布局）：
+
+- 视频走 `RuzoraPlayer` + `video()`；纯音频走 `rgpui-audio` 的 `CpalRuzoraBackend`
+  并实现 `Player`，因此统一复用 `video_controls` 控制条（播放/暂停、拖动进度、音量/静音、
+  倍率、全屏与时间码）；
+- 左侧播放列表（打开/添加、循环模式、随机、点击切歌）；中间视频画面或音频封面；
+  右侧媒体信息（标题/艺人/专辑/时长/文件、封面缩略图、章节点击跳转、音轨/字幕状态与切换）；
+- 支持文件对话框（`Ctrl+O` / 打开 / 添加）、拖放媒体文件、播放列表自动切歌（片尾按循环/随机规则）；
+- 快捷键：空格播放/暂停、←/→ ±5s、↑/↓ 音量、M 静音、F 全屏、N/P 切歌、
+  L 列表、I 信息、C/Shift+C 字幕、A 音轨、R 循环、S 随机。
+
+```sh
+cargo run --offline -p ruplayer -- [媒体文件...]
+cargo run --offline -p ruplayer -- --help
+```
+
+音频-only 模式复用 `CpalRuzoraBackend` 的语音控制（暂停 / 定位 / 位置 / 结束检测），
+倍速固定 1x；后续计划见 [`TODO-MEDIA.md`](TODO-MEDIA.md) 的 P5 章节。
 
 ## 门禁
 

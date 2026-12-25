@@ -44,6 +44,9 @@
   `Playlist` / `RepeatMode` / `MediaMetadata` / `MediaTracks`，提供
   `probe_metadata` / `probe_metadata_bytes` / `probe_tracks` / `playlist_from_paths` 薄封装；
   新增示例 `examples/playlist_player.rs`（元数据面板 + 列表循环切视频）。
+- Android 音频输出（2026-12-26）：`RuzoraPlayer`（Android 与 Linux 共用 `ruzora_linux.rs`）改走 cpal/AAudio，
+  `platform_support().audio == Full`；真机 `dumpsys media.audio_flinger` 观察到本应用 48kHz 轨道持续写入并在
+  约 7.5 秒后自然结束。`android-activity` 已初始化 `ndk-context`，设备枚举可走 JNI AudioManager。
 - 音频设备跟随与重播修复（2026-12-23）：未显式选设备时每秒核对系统默认输出，
   插/拔耳机等默认设备变化会自动重建 cpal 流（保留解码位置）；seek 当轮不再重新置
   `audio_ended`，避免重播后音频主时钟被判为已结束。两者各有单测覆盖。
@@ -52,6 +55,12 @@
   可调偏移与开关。`Player::subtitle_text` 默认无字幕，其它后端可自行实现。
 - 帧 release 闭环：上传器用主仓 `SurfaceFramePool` 租约选槽位，池满沿用 last-good 不覆写在途纹理；
   归还闭包随帧经 `Player::take_release()` 交给 `Window::release_surface_after_present`，隔一帧执行。
+- 参考播放器 `ruplayer`（2026-12-26）：新增 `crates/ruplayer` 二进制，视频走 `RuzoraPlayer`，
+  音频-only 由 `AudioPlayer`（`CpalRuzoraBackend` 单语音 + `Player` 实现）复用同一 `video_controls`；
+  左侧播放列表（循环/随机/切歌/片尾自动推进）、中间视频或封面、右侧元数据/章节/轨道、
+  文件对话框、拖放与全局快捷键。`CpalRuzoraBackend` 补 `set_voice_paused` / `seek_voice` /
+  `voice_position` / `voice_is_finished`，音频模式感知音量继续走平方映射；测试：ruplayer 4/4、
+  rgpui-audio 36/36（含语音控制 1）。
 - 门禁基线：默认播放器 106/106 测试（含解码线程 8、色彩映射 1、格式路由 1、设备切换重建 2、
   播放生命周期 1、帧池满退让 1、快捷键映射/边界/动作 8、感知音量曲线 2、不变调倍速 4、
   快捷键事件派发 1、宽采样格式 1、设备下标映射 1、稳定 ID 记录/非法 ID 拒绝/旧下标兼容 3、

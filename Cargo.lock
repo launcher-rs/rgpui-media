@@ -4560,6 +4560,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "oxideav-vp9"
+version = "0.0.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a427deebf4d08d2c169ade8b79a9294acdd43f48fcbb600114ff11a383591646"
+dependencies = [
+ "oxideav-core",
+]
+
+[[package]]
 name = "p256"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6046,6 +6055,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ruplayer"
+version = "0.1.0"
+dependencies = [
+ "rgpui",
+ "rgpui-audio",
+ "rgpui-platform",
+ "rgpui-video",
+]
+
+[[package]]
 name = "rust-embed"
 version = "8.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6305,6 +6324,7 @@ dependencies = [
  "oxideav-mpeg12video",
  "oxideav-mpeg4video",
  "oxideav-vp8",
+ "oxideav-vp9",
  "rav1d",
  "rav1e",
  "rusty_h264",

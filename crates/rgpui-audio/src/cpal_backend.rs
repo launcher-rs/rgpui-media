@@ -160,6 +160,49 @@ impl CpalRuzoraBackend {
     pub fn last_error(&self) -> Option<String> {
         lock(&self.shared.error).clone()
     }
+
+    /// 暂停或恢复指定语音的读取（供播放器暂停 / 继续）；未知句柄安全 no-op。
+    pub fn set_voice_paused(&self, voice: VoiceId, paused: bool) {
+        if let Some(slot) = lock(&self.shared.mixer)
+            .voices
+            .iter_mut()
+            .find(|slot| slot.id == voice.raw())
+        {
+            slot.voice.set_paused(paused);
+        }
+    }
+
+    /// 把指定语音定位到源时间（秒）；越界 / 非有限值钳到合法范围。
+    ///
+    /// 返回 `false` 表示该语音已不存在（未知句柄或已自然结束被回收），调用方需重新
+    /// `play` 才能在目标位置继续。
+    pub fn seek_voice(&self, voice: VoiceId, secs: f64) -> bool {
+        let secs = if secs.is_finite() { secs.max(0.0) } else { 0.0 };
+        let mut mixer = lock(&self.shared.mixer);
+        let Some(slot) = mixer.voices.iter_mut().find(|slot| slot.id == voice.raw()) else {
+            return false;
+        };
+        slot.voice.seek(secs).is_ok()
+    }
+
+    /// 指定语音当前的源播放位置（秒）；未知或已回收的语音返回 `None`。
+    pub fn voice_position(&self, voice: VoiceId) -> Option<f64> {
+        let mixer = lock(&self.shared.mixer);
+        mixer
+            .voices
+            .iter()
+            .find(|slot| slot.id == voice.raw())
+            .map(|slot| slot.voice.position())
+    }
+
+    /// 指定语音是否已自然结束（混音线程回收后同样视为结束）。
+    pub fn voice_is_finished(&self, voice: VoiceId) -> bool {
+        let mixer = lock(&self.shared.mixer);
+        match mixer.voices.iter().find(|slot| slot.id == voice.raw()) {
+            Some(slot) => slot.voice.is_finished(),
+            None => true,
+        }
+    }
 }
 
 impl AudioBackend for CpalRuzoraBackend {
@@ -675,6 +718,40 @@ mod tests {
         let unloaded = backend.unregister(&source);
         assert!(unloaded.is_ok(), "卸载资源失败: {unloaded:?}");
         assert!(!backend.contains_source(&source));
+    }
+
+    #[test]
+    fn voice_pause_seek_and_position_when_device_available() {
+        let Ok(mut backend) = CpalRuzoraBackend::new() else {
+            eprintln!("无音频输出设备，跳过语音控制测试");
+            return;
+        };
+        let source = AudioSourceId::from("sfx/one-second");
+        let registered = backend.register_pcm(source.clone(), vec![0.1; 48_000], 48_000, 1);
+        assert!(registered.is_ok(), "注册 1 秒 PCM 失败: {registered:?}");
+        let played = backend.play(&source, PlaybackParams::default());
+        let Ok(voice) = played else {
+            return;
+        };
+
+        // 立即暂停，位置应停留在开头附近；随后 seek 到 0.5s 并能查询到。
+        backend.set_voice_paused(voice, true);
+        let paused_at = backend.voice_position(voice).unwrap_or(0.0);
+        assert!(paused_at < 0.25, "暂停位置应接近开头，实际 {paused_at}");
+        assert!(backend.seek_voice(voice, 0.5), "暂停状态下应能定位");
+        let sought = backend.voice_position(voice).unwrap_or(0.0);
+        assert!(
+            (sought - 0.5).abs() < 0.2,
+            "定位后位置应接近 0.5s，实际 {sought}"
+        );
+        assert!(!backend.voice_is_finished(voice), "暂停不应视为自然结束");
+
+        // 未知句柄安全返回。
+        assert!(!backend.seek_voice(VoiceId::new(9_999), 0.2));
+        assert!(backend.voice_is_finished(VoiceId::new(9_999)));
+
+        backend.stop(voice);
+        let _ = backend.unregister(&source);
     }
 
     #[test]

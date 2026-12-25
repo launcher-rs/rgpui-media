@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/rgpui-video",
     "crates/rgpui-audio",
+    "crates/ruplayer",
     "examples/android_video",
 ]
 
@@ -27,6 +28,7 @@ redundant_clone = "deny"
 [workspace.dependencies]
 # 本仓库自己的 crate。
 rgpui-audio = { version = "0.1.0", path = "crates/rgpui-audio" }
+rgpui-video = { version = "0.1.0", path = "crates/rgpui-video" }
 
 # 核心走已发布的 1.9.0（含帧 release 接缝）。
 # Cargo 的 "1.9.0" 等价于 "^1.9.0"（>=1.9.0, <2.0.0）：同主版本内的 1.10 / 1.11 等
