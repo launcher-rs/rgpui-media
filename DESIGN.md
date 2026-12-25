@@ -53,7 +53,7 @@ rgpui-media/
 ├── crates/
 │   ├── rgpui-video-platform/   平台接缝：re-export SurfaceProducer/SurfaceSource
 │   ├── rgpui-video/            video() 元素 + 控制条 + Player trait + RuzoraPlayer
-│   ├── rgpui-audio/            游戏音频运行时：混音总线/SFX 池/BGM 状态机/2D 声像（骨架已落地）
+│   ├── rgpui-audio/            游戏音频运行时：混音总线/SFX 池/BGM 状态机/2D 声像 + 可选 cpal 真实后端/资源库
 │   └── rgpui-media-sync/        【规划】音视频同步时钟：主时钟选择、死区校正、限幅
 ├── examples/
 │   ├── android_video/            Android 宿主示例

@@ -7,19 +7,22 @@
 //! - [`BgmPlayer`]：BGM 状态机（循环 / 淡入淡出 / 定位），由调用方按步进 `dt` 驱动；
 //! - [`Spatial2D`] / [`equal_power_gains`]：2D 声像（equal-power 曲线）；
 //! - [`AudioBackend`]：音频输出边界 trait；[`SilentBackend`] 是无设备降级实现。
+//! - 可选 feature：`ruzora-resources` 启用 [`AudioLibrary`] 资源加载；`cpal-backend` 启用
+//!   [`CpalRuzoraBackend`] 真实声卡输出（默认 feature 不依赖 cpal / ruzora-audio）。
 //!
 //! # 分层
 //!
 //! ```text
 //! 应用
-//!   └─ rgpui-audio（本 crate，纯逻辑、零依赖）
+//!   └─ rgpui-audio（本 crate，默认纯逻辑、零依赖）
 //!        ├─ Mixer / MixBus     命名总线音量、静音、感知曲线（音量平方）
 //!        ├─ SfxPool            音效并发名额与最早淘汰
 //!        ├─ BgmPlayer          循环 / 淡入淡出 / 定位状态机
 //!        ├─ Spatial2D          equal-power 2D 声像
-//!        └─ AudioBackend trait  ← 唯一与声卡 / 解码相关的边界
-//!             ├─ SilentBackend  无设备降级（本 crate 内建）
-//!             └─ 真实后端       cpal + ruzora-audio（由媒体层输出栈实现）
+//!        ├─ AudioBackend trait  ← 唯一与声卡 / 解码相关的边界
+//!        │    ├─ SilentBackend  无设备降级（默认 feature 内建）
+//!        │    └─ CpalRuzoraBackend  cpal + ruzora-audio（`cpal-backend` feature）
+//!        └─ AudioLibrary       资源加载（`ruzora-resources` feature）
 //! ```
 //!
 //! # 示例
@@ -40,8 +43,8 @@
 //!
 //! # 边界与规划
 //!
-//! - 真实输出后端（cpal 设备枚举、环形缓冲、音频线程、`ruzora-audio` 解码接入）由
-//!   `rgpui-media` 仓库的媒体层实现 [`AudioBackend`]，本 crate 不依赖 cpal / ruzora；
+//! - 真实输出后端（cpal 设备枚举、环形缓冲、音频线程、`ruzora-audio` 解码接入）在本 crate 内
+//!   以 `cpal-backend` feature 提供 [`CpalRuzoraBackend`]，默认 feature 仍不依赖 cpal / ruzora；
 //! - 与主仓 `rgpui` 无依赖关系：主仓不引入音视频栈；
 //! - 设计细节与平台降级见 `docs/audio-design.md`，媒体层 TODO 见 `TODO-MEDIA.md`。
 
@@ -50,15 +53,23 @@
 mod backend;
 mod bgm;
 mod bus;
+#[cfg(feature = "cpal-backend")]
+mod cpal_backend;
 mod error;
 mod ids;
+#[cfg(feature = "ruzora-resources")]
+mod library;
 mod sfx;
 mod spatial;
 
 pub use backend::{AudioBackend, PlaybackParams, SilentBackend};
 pub use bgm::{BgmPhase, BgmPlayer, BgmStep};
 pub use bus::{MixBus, Mixer};
+#[cfg(feature = "cpal-backend")]
+pub use cpal_backend::CpalRuzoraBackend;
 pub use error::AudioError;
 pub use ids::{AudioSourceId, BusId, VoiceId};
+#[cfg(feature = "ruzora-resources")]
+pub use library::{AudioLibrary, AudioSourceInfo};
 pub use sfx::SfxPool;
 pub use spatial::{Spatial2D, equal_power_gains};

@@ -24,7 +24,7 @@ rgpui 的**媒体播放层**：视频元素、音频输出、字幕轨与音视�
 |---|---|---|
 | `rgpui-video-platform` | 平台接缝：re-export `SurfaceProducer` / `SurfaceSource` | 已落地 |
 | `rgpui-video` | `Player` trait、`video()` 元素、默认 HTML5 控制条、`RuzoraPlayer` | 已落地 |
-| `rgpui-audio` | 游戏音频运行时：混音总线、SFX 并发池、BGM 状态机、2D 声像（纯逻辑调度核心 + `SilentBackend`；真实输出后端待接） | 骨架已落地 |
+| `rgpui-audio` | 游戏音频运行时：混音总线、SFX 并发池、BGM 状态机、2D 声像；默认纯逻辑零依赖，`ruzora-resources` 资源库 + `cpal-backend` 真实输出后端按 feature 启用 | 已落地 |
 | `rgpui-media-sync` | 音视频同步时钟：主时钟选择、死区校正、限幅 | 规划中 |
 
 ## 平台支持
@@ -68,8 +68,17 @@ let mut pool = SfxPool::new(16, 4); // 全局 16 并发、单资源 4 并发
 let evicted = pool.acquire(AudioSourceId::new("jump"), VoiceId::new(1)); // 超限返回需 stop 的旧语音
 ```
 
-真实声卡输出由 `AudioBackend` 的实现（cpal + ruzora-audio，由媒体层输出栈抽出）负责；
-无声卡 / 未接输出平台用 `SilentBackend` 降级。详见 [`docs/audio-design.md`](docs/audio-design.md)。
+真实声卡输出由可选 feature `cpal-backend` 的 `CpalRuzoraBackend`（cpal + ruzora-audio 多语音混音）
+负责，资源加载由 `ruzora-resources` 的 `AudioLibrary` 负责：
+
+```sh
+# 真实后端 + 游戏 BGM/SFX 叠加示例（无声卡自动降级，--silent 强制无头）
+cargo run -p rgpui-audio --features cpal-backend --example game_audio
+cargo test -p rgpui-audio --features cpal-backend
+```
+
+默认 feature 不引入 cpal / ruzora-audio，无声卡或未接输出平台可用 `SilentBackend` 降级。
+详见 [`docs/audio-design.md`](docs/audio-design.md)。
 
 ## 门禁
 

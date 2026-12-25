@@ -1,6 +1,6 @@
 [package]
 name = "rgpui-audio"
-description = "rgpui 的游戏音频运行时：混音总线、SFX 并发池、BGM 状态机与 2D 声像（纯逻辑调度核心）"
+description = "rgpui 的游戏音频运行时：混音总线、SFX 并发池、BGM 状态机与 2D 声像（纯逻辑调度核心 + 可选真实输出后端）"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -11,3 +11,20 @@ workspace = true
 
 [lib]
 path = "src/rgpui_audio.rs"
+
+[features]
+default = []
+# 资源加载：AudioSourceId → 解码后 PCM / 流式句柄（只依赖 ruzora-audio，纯 Rust）。
+ruzora-resources = ["dep:ruzora-audio"]
+# 真实声卡输出后端：cpal + ruzora-audio。默认关闭以保持调度核心零依赖、可跨平台
+# （含 wasm）编译；Windows 上示例与 CI 显式打开，Linux 需要系统 ALSA 开发库。
+cpal-backend = ["ruzora-resources", "dep:cpal"]
+
+[dependencies]
+cpal = { version = "0.18", optional = true }
+ruzora-audio = { workspace = true, optional = true }
+
+[[example]]
+name = "game_audio"
+path = "examples/game_audio.rs"
+required-features = ["cpal-backend"]

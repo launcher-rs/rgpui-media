@@ -27,7 +27,8 @@
 ### P1 — 游戏音频运行时（`crates/rgpui-audio`）
 
 > 复用现有 `audio.rs` 的 cpal 输出栈，但面向游戏场景（多 BGM/SFX/混音总线）。
-> 当前状态：**纯逻辑调度骨架已落地**（零外部依赖，25 项单测 + 1 项文档测试），设计见
+> 当前状态：**纯逻辑调度核心 + 资源库 + 真实 cpal 输出后端均已落地**；默认 feature 仍保持零外部依赖
+> （打开 `cpal-backend` 后 32 项单测 + 1 项文档测试），设计见
 > [`docs/audio-design.md`](docs/audio-design.md)。
 
 - [x] `AudioBackend` trait + `SilentBackend`：输出边界抽象与无设备降级（`PlaybackParams` / `AudioError`）
@@ -35,9 +36,9 @@
 - [x] `SfxPool`：音效并发池（按资源限流、全局上限、最早淘汰）
 - [x] `BgmPlayer`：BGM 状态机（淡入淡出/循环/定位，步进 dt 驱动）
 - [x] `Spatial2D`：2D 声像（equal-power 曲线，pan → 左右声道增益）
-- [ ] `CpalRuzoraBackend`：把 `rgpui-video/src/audio.rs` 输出栈抽成 `AudioBackend` 实现（Windows 优先，消费 ruzora-audio + cpal）
-- [ ] 资源加载：`AudioSourceId` → 解码后 PCM / 流式句柄注册与卸载
-- [ ] 示例：游戏 BGM + SFX 叠加 demo
+- [x] `CpalRuzoraBackend`：`AudioBackend` 真实实现（`cpal-backend` feature；cpal + ruzora-audio 多语音混音、增益/声像、无设备降级）
+- [x] 资源加载：`AudioLibrary`（`ruzora-resources` feature）——`AudioSourceId` → 解码 PCM（`register_pcm` / `preload_file`）/ 流式句柄（`register_file` / `register_bytes`）注册与卸载
+- [x] 示例：`examples/game_audio.rs` 游戏 BGM + SFX 叠加 demo（无声卡 / `--silent` 走 SilentBackend 无头调度）
 
 ### P2 — 音视频同步时钟（`crates/rgpui-media-sync`）
 

@@ -1,8 +1,9 @@
 # rgpui-audio 设计文档
 
-> 状态：**骨架已落地**（纯逻辑调度核心 + 无设备降级，25 项单测 + 1 项文档测试）。
-> 真实声卡输出后端（cpal + `ruzora-audio`）与示例待接，进度见 [`TODO-MEDIA.md`](../TODO-MEDIA.md) P1。
-> 顶层定位见 [`DESIGN.md`](../DESIGN.md)，仓库总览见 [`README.md`](../README.md)。
+> 状态：**调度核心 + 资源库 + 真实 cpal 输出后端已落地**（打开 `cpal-backend` 后 32 项单测 + 1 项文档测试）。
+> 默认 feature 保持纯逻辑零依赖，`ruzora-resources` / `cpal-backend` 按需开启；进度见
+> [`TODO-MEDIA.md`](../TODO-MEDIA.md) P1。顶层定位见 [`DESIGN.md`](../DESIGN.md)，
+> 仓库总览见 [`README.md`](../README.md)。
 
 ## 定位
 
@@ -10,40 +11,40 @@
 多音效、混音总线与 2D 声像；与 `rgpui-video` 里的「单轨视频音频输出」各司其职，共用同一个
 后端边界 trait。
 
-- **纯逻辑、零外部依赖**：只用 `std`，不依赖 `cpal` / `ruzora-audio` / `rgpui`，任何平台
-  （含 wasm）都能编译与单测。
-- **不碰解码与声卡**：解码在 `ruzora`，声卡输出在真实后端实现；本 crate 只决定
-  「什么时候播、增益多少、淘汰谁」。
+- **默认纯逻辑、零外部依赖**：默认 feature 只用 `std`，不依赖 `cpal` / `ruzora-audio` / `rgpui`，
+  任何平台（含 wasm）都能编译与单测。
+- **真实能力按 feature 叠加**：`ruzora-resources` 引入 `ruzora-audio` 做资源加载与流式语音；
+  `cpal-backend` 再引入 `cpal` 做声卡输出（Windows 优先）。
+- **解码在 ruzora、输出在 cpal、调度在本 crate**：本 crate 决定「什么时候播、增益多少、淘汰谁」
+  以及怎样把多路语音混成设备 PCM。
 
 ## 分层
 
 ```
 应用（游戏 / 桌宠 / 交互应用）
-  └─ rgpui-audio（crates/rgpui-audio，纯逻辑、零依赖）
+  └─ rgpui-audio（crates/rgpui-audio）
        ├─ Mixer / MixBus        命名总线音量、静音、感知曲线（音量平方）
        ├─ SfxPool               音效并发名额：单资源限流 + 全局上限 + 最早淘汰
        ├─ BgmPlayer             循环 / 淡入淡出 / 定位状态机（步进 dt 驱动）
        ├─ Spatial2D             equal-power 2D 声像（pan → 左右增益）
-       └─ AudioBackend trait    ← 唯一与声卡 / 解码相关的边界
-            ├─ SilentBackend    无设备降级（本 crate 内建）
-            └─ 真实后端         cpal + ruzora-audio（由媒体层输出栈实现）
+       ├─ AudioBackend trait    ← 唯一与声卡 / 解码相关的边界
+       │    ├─ SilentBackend    无设备降级（默认 feature 内建）
+       │    └─ CpalRuzoraBackend 真实后端（`cpal-backend` feature）
+       └─ AudioLibrary          资源加载（`ruzora-resources` feature）
+            └─ ruzora-audio      AudioRegistry / AudioSource / AudioVoice
 ```
 
-依赖方向单向：`应用 → rgpui-audio → (trait 实现) 真实后端 → cpal / ruzora-audio`。
-`rgpui-audio` 自身不知道 cpal 与 ruzora 的存在。
+依赖方向单向：`应用 → rgpui-audio（可选 cpal / ruzora-audio）`。
+默认 feature 下 `rgpui-audio` 不知道 cpal 与 ruzora 的存在。
 
 ## 与 `rgpui-video` 现有音频输出的关系
 
 `crates/rgpui-video/src/audio.rs` 是视频播放器的单轨输出栈：`ruzora-audio` 流式解码 →
 cpal/WASAPI 专用线程 → 环形缓冲 → 设备枚举/切换 → 音画同步主时钟。它已经过真机验证。
 
-本 crate **不重复造输出栈**；未来把这份输出栈中「设备 + 环形缓冲 + 音频线程 + 解码」
-的部分抽成 `CpalRuzoraBackend` 实现 [`AudioBackend`]，让：
-
-- 游戏 BGM / SFX（本 crate）与视频音频共用同一套输出后端；
-- `rgpui-video` 的 `AudioEngine` 只负责视频流的时间线/音画同步，不再直接持有设备细节。
-
-在此之前，`rgpui-video` 保持现状不动，两边互不阻塞。
+`rgpui-audio` 现在自带面向多语音的 `CpalRuzoraBackend`（50 ms 环形缓冲 + 混音线程 + cpal 回调），
+暂不迁移 `rgpui-video` 的 `AudioEngine`：视频侧还包含 seek / 倍率 / 音轨切换 / 设备跟随与主时钟，
+两边互不阻塞。后续如要合并，目标是让视频音频也实现 [`AudioBackend`]，由本 crate 统一输出设备细节。
 
 ## 模块清单
 
@@ -56,6 +57,8 @@ cpal/WASAPI 专用线程 → 环形缓冲 → 设备枚举/切换 → 音画同�
 | `src/sfx.rs` | `SfxPool` | 音效并发名额与淘汰；`acquire` 返回需停掉的旧语音 |
 | `src/bgm.rs` | `BgmPlayer`、`BgmPhase`、`BgmStep` | BGM 状态机：停止 / 淡入 / 播放 / 淡出；不做时钟 |
 | `src/spatial.rs` | `Spatial2D`、`equal_power_gains` | 2D 声像：equal-power 左右增益 |
+| `src/library.rs` | `AudioLibrary`、`AudioSourceInfo` | `ruzora-resources`：资源注册（PCM / 预加载 / 文件 / 字节）、卸载、元信息 |
+| `src/cpal_backend.rs` | `CpalRuzoraBackend` | `cpal-backend`：多语音混音线程 + cpal 输出流 + 增益/声像 |
 | `src/rgpui_audio.rs` | 根模块 | 文档、re-export、crate 级 lint（禁 unwrap/expect/panic） |
 
 ## 核心规则
@@ -91,6 +94,24 @@ cpal/WASAPI 专用线程 → 环形缓冲 → 设备枚举/切换 → 音画同�
 `pan ∈ [-1, 1]` → 角度 `(pan + 1) × π/4` → 左右增益 `[cos θ, sin θ]`（equal-power）：
 居中时左右各约 `0.707`，硬左 `[1, 0]`，硬右 `[0, 1]`；左右增益平方和恒为 1。
 
+## 资源加载（`AudioLibrary`，`ruzora-resources` feature）
+
+```rust
+use rgpui_audio::{AudioLibrary, AudioSourceId};
+
+let library = AudioLibrary::new();
+library.register_pcm("sfx/jump", pcm_samples, 48_000, 1)?;       // 已解码 PCM
+library.preload_file("sfx/hit", "assets/hit.wav")?;              // 整文件解码为 PCM
+library.register_file("bgm/theme", "assets/theme.ogg")?;         // 流式重开，多语音独立解码
+library.register_bytes("bgm/mem", wav_bytes)?;                   // 内存字节流式源
+library.unregister(&AudioSourceId::from("sfx/hit"))?;            // 有活跃语音时拒绝
+```
+
+- `register_pcm` / `preload_file`：整段 PCM 常驻内存，触发延迟最低，适合短音效；
+- `register_file` / `register_bytes`：每次 `play` 重开独立解码源，适合长 BGM 与多语音复用；
+- `source_info` 提供采样率 / 声道 / 时长 / 是否流式 / 活跃语音数，加载期可做校验；
+- `unregister` 在仍有活跃语音时报错；`force_unregister` 立即摘除表项，已分配语音继续播完后自动回收。
+
 ## 接线顺序（推荐）
 
 ```text
@@ -102,7 +123,7 @@ cpal/WASAPI 专用线程 → 环形缓冲 → 设备枚举/切换 → 音画同�
 
 每帧 / 固定步：
   - `let step = bgm.advance(dt);`
-  - `backend.set_gain(bgm_voice, step.gain);`
+  - `backend.set_gain(bgm_voice, mixer.mix_gain(&bgm_bus, step.gain));`
   - `if step.stopped { backend.stop(bgm_voice); }`
 
 停止 / 切换场景：
@@ -110,34 +131,45 @@ cpal/WASAPI 专用线程 → 环形缓冲 → 设备枚举/切换 → 音画同�
 ```
 
 > `VoiceId` 由 `backend.play` 分配，所以先 `play` 再 `pool.acquire`；若 `play` 失败则不需要登记名额。
+> `PlaybackParams::gain` 是最终线性增益（总线平方曲线已在 `mixer.mix_gain` 里乘好），
+> `CpalRuzoraBackend` 直接按它缩放，不再重复做平方映射。
+> 语音非循环播完后，`CpalRuzoraBackend` 的混音线程会自动把它从活跃集合移除（`active_voices` 随之减少），
+> 但 `SfxPool` 的名额仍需调用方自行 `release` 或靠下一次 `acquire` 淘汰。
 
 ## 平台与降级
 
 | 环境 | 后端 | 行为 |
 |---|---|---|
-| Windows | `CpalRuzoraBackend`（待接，复用 `rgpui-video` WASAPI 输出栈） | 调 `rgpui-video` 现成音频栈 |
-| Linux（启用 `linux-audio`） | 同上（cpal/ALSA） | 同上 |
-| Android | `SilentBackend`（当前） | `play` 返回 `Backend` 错误，其余 no-op，不 panic |
-| macOS / wasm / 无头测试 | `SilentBackend` | 同上；纯逻辑照常运行、可单测 |
+| Windows | `CpalRuzoraBackend`（`cpal-backend` feature） | 50 ms 环形缓冲 + 混音线程 + cpal/WASAPI 输出；无声卡时 `new()` 返回错误，调用方可降级 |
+| Linux（启用 `cpal-backend`，需系统 ALSA 开发库） | 同上（cpal/ALSA） | 未做真机验证；默认不开 feature |
+| Android / macOS / wasm / 无头测试 | `SilentBackend`（默认 feature） | `play` 返回 `Backend` 错误，其余 no-op，不 panic |
 
 `SilentBackend` 保证调度层在任何平台都能跑通：`sample_rate()` 返回占位 48 kHz，
 `play` 如实报告「未接入音频输出」，不会谎称成功，也不 panic。
+`CpalRuzoraBackend` 的声像在立体声及多声道输出的前两路（左 / 右）应用平衡增益：
+居中 `[1, 1]`、硬左 `[1, 0]`、硬右 `[0, 1]`；单声道输出忽略声像；多声道其余声道只乘增益。
+混音结果在写入设备前钳制到 `[-1, 1]`。
 
 ## 现状与下一步
 
-已完成（本 crate，纯逻辑）：
+已完成：
 
 - `AudioSourceId` / `BusId` / `VoiceId`、`AudioError`
 - `AudioBackend` trait、`PlaybackParams`、`SilentBackend`
 - `MixBus` / `Mixer`、`SfxPool`、`BgmPlayer`、`Spatial2D` / `equal_power_gains`
-- 25 项单元测试 + 1 项文档测试；`#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]`
+- `AudioLibrary`（`ruzora-resources`）：PCM / 预加载 / 文件 / 字节注册与卸载、元信息查询
+- `CpalRuzoraBackend`（`cpal-backend`）：资源库委托、多语音混音线程、增益 / 声像、自然结束回收
+- `examples/game_audio.rs`：BGM 淡入循环 + 多音效 + 总线音量调节；无声卡或 `--silent` 走 `SilentBackend`
+- 打开 `cpal-backend` 后 32 项单测 + 1 项文档测试；`#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]`
 
-待补（见 `TODO-MEDIA.md` P1）：
+待补：
 
-- `CpalRuzoraBackend`：把 `rgpui-video/src/audio.rs` 的输出栈抽成 `AudioBackend` 实现（Windows 优先）
-- 资源加载：`AudioSourceId` → 解码后 PCM / 流式句柄的注册与卸载（消费 `ruzora-audio`）
-- 示例：BGM + 多音效 + 总线音量调节的无头演示（`SilentBackend` / 真实后端两套）
-- 音效循环与 pitch 变更（`PlaybackParams` 未来扩展）
+- 音效循环与 pitch 变更（`PlaybackParams` 未来扩展；`ruzora_audio::AudioVoice` 已有 `set_pitch` / `set_loop`）
+- 语音自然结束事件 / `take_finished()`，让 `SfxPool` 自动归还名额（当前靠调用方 `release` 或淘汰）
+- 运行时切换输出设备与设备枚举（当前只打开宿主默认设备；稳定 ID 选路可参考 `rgpui-video/src/audio.rs`）
+- 重采样与多声道下混质量：目前直接消费 `ruzora_audio::AudioVoice`，其线性插值与分组平均下混不足已记入
+  ruzora 的 TODO（见 ruzora `docs/roadmap.md` 0.3）
+- 将 `rgpui-video/src/audio.rs` 的视频音频输出也迁到共享后端
 
 ## 相关文档
 
@@ -152,4 +184,8 @@ cpal/WASAPI 专用线程 → 环形缓冲 → 设备枚举/切换 → 音画同�
 cargo fmt -p rgpui-audio -- --check
 cargo clippy -p rgpui-audio --all-targets --offline -- -D warnings
 cargo test -p rgpui-audio --offline
+# 打开资源库 / 真实后端与示例：
+cargo clippy -p rgpui-audio --all-targets --features cpal-backend --offline -- -D warnings
+cargo test -p rgpui-audio --features cpal-backend --offline
+cargo run -p rgpui-audio --features cpal-backend --example game_audio -- --silent
 ```

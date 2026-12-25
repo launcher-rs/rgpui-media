@@ -54,17 +54,18 @@ jobs:
       - name: cargo clippy
         working-directory: rgpui-video
         # --all-targets 覆盖 lib / examples / tests；example 也走本仓 deny lint。
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        # 打开 rgpui-audio 的真实后端 feature，覆盖资源库 / cpal 混音 / game_audio 示例。
+        run: cargo clippy --workspace --all-targets --locked --features rgpui-audio/cpal-backend -- -D warnings
 
       - name: cargo test
         working-directory: rgpui-video
         # Windows runner 自带 WARP，依赖 GPU 的单测真跑，不做可观测跳过。
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --features rgpui-audio/cpal-backend
 
       - name: build demos
         working-directory: rgpui-video
         # 三个示例都要能链接：player（彩条）、ruzora_player / ruzora_source（真实视频）。
-        run: cargo build --examples --locked
+        run: cargo build --examples --locked --features rgpui-audio/cpal-backend
 
   # macOS / Linux 不实现真机解码渲染，只保证核心 crate 能编译。
   # 平台相关代码全在 #[cfg(target_os = "windows")] 之后，这两个平台只编译 controls /
@@ -101,10 +102,12 @@ jobs:
         working-directory: rgpui-video
         # 只 check lib 本身；examples 依赖 application() 需要平台 GUI 后端，
         # 非 Windows 没有真机路径，不在此处要求链接。
-        # rgpui-audio 零外部依赖（纯逻辑调度核心），顺手覆盖跨平台编译。
+        # rgpui-audio 默认 feature 零外部依赖（纯逻辑调度核心），
+        # 另检查纯 Rust 的 ruzora-resources 资源库；cpal-backend 需要系统音频库只在 Windows job 跑。
         run: |
           cargo check -p rgpui-video --lib --locked
           cargo check -p rgpui-audio --lib --locked
+          cargo check -p rgpui-audio --lib --locked --features ruzora-resources
 
   # Android 平台声明为 full，按规范必须有编译门禁。真机 smoke 由
   # docs/android-device-report.md 背书（GitHub 无通用真机 runner）。
