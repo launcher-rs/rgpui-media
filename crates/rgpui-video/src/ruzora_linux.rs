@@ -7,8 +7,9 @@
 //! （[`yuv420_to_rgba`](crate::color)），因为主仓 Linux 渲染器当前只有单纹理 RGBA
 //! 采样路径（NV12 双平面与 dma-buf 零拷贝未接通，见 docs/linux-video-plan.md）。
 //!
-//! 音频输出取决于 `linux-audio` feature：未启用时走 [`AudioEngine`] 存根，
-//! 视频照常播、时钟回落墙钟，`audio_error()` 如实报告未编译音频输出。
+//! 音频输出：Android 固定走 cpal/AAudio；Linux 取决于 `linux-audio` feature，
+//! 未启用时走 [`AudioEngine`] 存根，视频照常播、时钟回落墙钟，`audio_error()`
+//! 如实报告未编译音频输出。
 
 use std::time::{Duration, Instant};
 

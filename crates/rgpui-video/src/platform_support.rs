@@ -21,7 +21,7 @@ pub enum SupportLevel {
 #[derive(Debug, Clone, Copy)]
 pub struct PlatformSupport {
     /// 整体等级：核心功能（视频）的等级；局部缺口用 `capabilities` 细分。
-    /// 例如 Linux/Android 视频 full、音频 stub，整体仍记 full。
+    /// 例如未开 `linux-audio` 的 Linux 视频 full、音频 stub，整体仍记 full。
     pub level: SupportLevel,
     /// 该平台采用的解码/上传后端名。
     pub backend: &'static str,
@@ -75,13 +75,13 @@ pub fn platform_support() -> PlatformSupport {
     }
     #[cfg(target_os = "android")]
     {
-        // 视频走与 Linux 相同的 ruzora + wgpu 同设备上传路径，真机已验证；
-        // 音频无输出（存根）。
+        // 视频走与 Linux 相同的 ruzora + wgpu 同设备上传路径；音频走 cpal/AAudio。
+        // 两项均已真机验证（见 docs/android-device-report.md）。
         PlatformSupport {
             level: SupportLevel::Full,
             backend: "ruzora-wgpu-cpu",
             video: SupportLevel::Full,
-            audio: SupportLevel::Stub,
+            audio: SupportLevel::Full,
         }
     }
     #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "android")))]
@@ -123,12 +123,12 @@ mod tests {
         }
         #[cfg(target_os = "android")]
         {
-            // 视频走 Linux 同款 wgpu 路径，真机已验证；音频仍为存根。
+            // 视频走 Linux 同款 wgpu 路径，音频走 cpal/AAudio；两项均真机验证。
             assert_eq!(support.level, SupportLevel::Full);
             assert_eq!(support.video, SupportLevel::Full);
-            assert_eq!(support.audio, SupportLevel::Stub);
+            assert_eq!(support.audio, SupportLevel::Full);
             assert!(support.has_native_source());
-            assert!(!support.has_audio());
+            assert!(support.has_audio());
         }
         #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "android")))]
         {

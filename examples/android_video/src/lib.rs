@@ -53,9 +53,19 @@ fn android_main(app: android_activity::AndroidApp) {
     install_panic_hook();
     log::info!("android_video: android_main entered, path={VIDEO_PATH}");
 
+    let support = rgpui_video::platform_support();
+    log::info!(
+        "android_video: platform_support level={:?} video={:?} audio={:?} has_audio={}",
+        support.level,
+        support.video,
+        support.audio,
+        support.has_audio()
+    );
+
     // 解码层启动自检：整段解码音轨，把客观指标写进 logcat。
-    // 这是「音轨可解且 PCM 合理」的机器可查证据，不依赖人耳、也不依赖声卡
-    // （Android 输出层当前是存根）。grep "音频解码验证" 即可自动断言。
+    // 这是「音轨可解且 PCM 合理」的机器可查证据，不依赖人耳、也不依赖声卡；
+    // 输出层由 cpal/AAudio 负责（真机轨道证据见 docs/android-device-report.md）。
+    // grep "音频解码验证" 即可自动断言。
     match rgpui_video::verify_file(VIDEO_PATH) {
         Ok(report) => {
             log::info!("android_video: {}", report.summary());

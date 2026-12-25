@@ -1,9 +1,9 @@
-//! 无音频输出平台的引擎存根：Linux 未启用 `linux-audio` feature、以及 Android。
+//! 无音频输出平台的引擎存根：Linux 未启用 `linux-audio` feature、以及 macOS 等平台。
 //!
 //! 与 [`crate::audio::AudioEngine`] 保持同一 API 形状：播放器接线不用平台分支；
 //! 但**不提供任何输出**，错误信息如实报告「未编译音频输出」，不谎称已支持。
 //! Linux 启用 `linux-audio`（cpal/ALSA，需 libasound2-dev）后改用真实引擎；
-//! Android 当前未接音频输出，恒用本存根。
+//! Android 走 cpal/AAudio 真实引擎。
 
 use std::path::Path;
 use std::time::Duration;
@@ -37,9 +37,7 @@ impl AudioEngine {
         #[cfg(target_os = "linux")]
         let reason =
             "Linux 音频输出未编译：需要 feature linux-audio（cpal/ALSA）与系统 libasound2-dev";
-        #[cfg(target_os = "android")]
-        let reason = "Android 音频输出未接入：视频照常播放，位置回落墙钟";
-        #[cfg(not(any(target_os = "linux", target_os = "android")))]
+        #[cfg(not(target_os = "linux"))]
         let reason = "当前平台音频输出未接入";
         Self {
             error: Some(reason.to_string()),

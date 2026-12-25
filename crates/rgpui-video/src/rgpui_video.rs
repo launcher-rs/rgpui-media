@@ -14,7 +14,7 @@
 //! | Windows | full | ruzora + D3D11 | CI 真跑（WARP + demo） |
 //! | Linux | full | ruzora + wgpu（CPU 上传 v1） | 音频需 `linux-audio` feature |
 //! | macOS | compile-only | 降级为空画面 | 请用 `player()` / `producer()` 自带帧来源 |
-//! | Android | full | ruzora + wgpu（CPU 上传 v1） | 真机已验证；无音频输出 |
+//! | Android | full | ruzora + wgpu（CPU 上传 v1） | 真机已验证（视频 + AAudio 音频） |
 //!
 //! 控制条是无头且可替换的：无头状态是 [`Transport`]；[`video_controls`] 是它的
 //! 一种渲染（HTML5 形状的条），而 [`Video::controls`] 接受 `true`、`false` 或任意
@@ -36,15 +36,18 @@ use rgpui::{
 /// `rgpui_video::{SurfaceProducer, SurfaceSource}`，不单独拆 platform crate。
 pub use rgpui::{SurfaceProducer, SurfaceSource};
 
-// 音频：Windows 与开了 linux-audio 的 Linux 用真实 cpal 引擎；其余平台（含 Android）
-// 走存根。视频解码与 wgpu 上传在 Linux/Android 共用一条路径。
+// 音频：Windows（WASAPI）、Android（AAudio）与开了 linux-audio 的 Linux（ALSA）
+// 用真实 cpal 引擎；其余平台（macOS、未开 feature 的 Linux）走存根。
+// 视频解码与 wgpu 上传在 Linux/Android 共用一条路径。
 #[cfg(any(
     target_os = "windows",
+    target_os = "android",
     all(target_os = "linux", feature = "linux-audio")
 ))]
 mod audio;
 #[cfg(not(any(
     target_os = "windows",
+    target_os = "android",
     all(target_os = "linux", feature = "linux-audio")
 )))]
 mod audio_stub;
@@ -76,25 +79,29 @@ pub use platform_support::{PlatformSupport, SupportLevel, platform_support};
 /// 音频引擎按平台/feature 选择真实实现或存根；播放器接线对两者一致。
 #[cfg(any(
     target_os = "windows",
+    target_os = "android",
     all(target_os = "linux", feature = "linux-audio")
 ))]
-// audio_engine 仅被 Linux 专用模块 ruzora_linux.rs 引用；Windows 下该模块不编译，
+// audio_engine 仅被 Linux/Android 共用模块 ruzora_linux.rs 引用；Windows 下该模块不编译，
 // 故此处 alias 在 Windows clippy 下会被判为未使用，属预期，保留供跨平台接线一致。
 #[allow(unused_imports)]
 use audio as audio_engine;
 #[cfg(any(
     target_os = "windows",
+    target_os = "android",
     all(target_os = "linux", feature = "linux-audio")
 ))]
 pub use audio::AudioOutputDevice;
 #[cfg(not(any(
     target_os = "windows",
+    target_os = "android",
     all(target_os = "linux", feature = "linux-audio")
 )))]
 #[allow(unused_imports)]
 use audio_stub as audio_engine;
 #[cfg(not(any(
     target_os = "windows",
+    target_os = "android",
     all(target_os = "linux", feature = "linux-audio")
 )))]
 pub use audio_stub::AudioOutputDevice;

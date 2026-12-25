@@ -1,4 +1,4 @@
-//! Windows 音频输出：ruzora-audio 流式解码 + cpal（WASAPI）播放。
+//! 真实音频输出：ruzora-audio 流式解码 + cpal（Windows WASAPI / Linux ALSA / Android AAudio）播放。
 //!
 //! 线程模型：
 //! - UI 线程只写控制原子量（播放/暂停、音量、静音、倍率、seek），不碰声卡；
@@ -503,17 +503,21 @@ impl AudioEngine {
     /// 请求切换音频轨（`None` 回到容器默认轨）。
     ///
     /// 音频线程在下一轮重新打开 `AudioSource`，保留当前播放位置。
+    // 多音轨切换目前由 Windows 播放器消费；Linux/Android 共用本引擎但尚未暴露选轨。
+    #[allow(dead_code)]
     pub fn set_audio_track(&self, track_id: Option<u32>) {
         *lock(&self.shared.audio_track) = track_id;
     }
 
     /// 当前请求的音频轨 ID。
+    #[allow(dead_code)]
     pub fn audio_track(&self) -> Option<u32> {
         *lock(&self.shared.audio_track)
     }
 
     /// 旧下标切换 API；仅作为兼容层，内部会换算成稳定 ID。
     #[deprecated(note = "改用 set_output_device_id(Some(id)) 或 None")]
+    #[allow(dead_code)]
     pub fn set_output_device(&self, index: u64) {
         self.shared
             .legacy_output_index
@@ -531,6 +535,7 @@ impl AudioEngine {
 
     /// 旧下标查询 API；仅作为兼容层，真实选择以 [`Self::output_device_id`] 为准。
     #[deprecated(note = "改用 output_device_id()")]
+    #[allow(dead_code)]
     pub fn output_device(&self) -> u64 {
         self.shared.legacy_output_index.load(Ordering::Relaxed)
     }
@@ -555,6 +560,7 @@ impl AudioEngine {
     }
 
     /// 音轨是否已播完且缓冲排空（不再提供主时钟）。
+    #[allow(dead_code)]
     pub fn has_ended(&self) -> bool {
         self.shared.audio_ended.load(Ordering::Acquire)
     }
@@ -617,6 +623,7 @@ fn output_devices() -> Result<Vec<cpal::Device>, String> {
 }
 
 /// 界面下标到设备列表位置的映射：0 是宿主默认，1.. 对应列表下标 0..。
+#[allow(dead_code)]
 fn output_device_position(index: u64, count: usize) -> Option<usize> {
     if index == 0 {
         return None;
@@ -627,6 +634,7 @@ fn output_device_position(index: u64, count: usize) -> Option<usize> {
 }
 
 /// 兼容下标换算为稳定 ID；默认设备返回 `None`，越界返回 `None`。
+#[allow(dead_code)]
 fn device_id_for_index(index: u64) -> Option<String> {
     if index == 0 {
         return None;

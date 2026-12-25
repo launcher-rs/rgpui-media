@@ -46,11 +46,13 @@ adb logcat -s rgpui_video
 - `android_video: entered Application::run` + 窗口出现 → 平台启动 OK
 - `draw：... surfaces=1` → 视频帧进了场景（见主仓 WgpuRenderer 的 draw 日志）
 - 画面播放、`video().source()` 的控制条可点 → 全链路 OK
-- 日志里有 `Android 音频输出未接入` → 预期（音频存根，视频照常播）
+- logcat 有 `platform_support ... audio=Full has_audio=true` → 契约声明音频 full
+- 播放期间 `adb shell "dumpsys media.audio_flinger | grep -i -E 'AudioMixer tracks|removeTrack'"` 能看到本应用 PID 的 48kHz 轨道（约 7.5 秒后自然结束）→ AAudio 输出在工作
 
 ## 平台声明
 
 `crates/rgpui-video/Cargo.toml` 的 `[package.metadata.rgpui.platforms]` 里 Android
 当前标 `full`：解码与上传路径已接通、交叉编译与真机宿主工程齐备，并已在
-Samsung Note8（API 28）真机验证出画面、持续播放、控制条可用；证据见
-`docs/android-device-report.md`。音频输出仍是存根（`capabilities.audio = stub`）。
+Samsung Note8（API 28）真机验证出画面、持续播放、控制条可用；音频走 cpal/AAudio
+（`capabilities.audio = full`），真机 `audio_flinger` 轨道记录见
+`docs/android-device-report.md`。

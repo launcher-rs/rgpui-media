@@ -77,7 +77,7 @@ linux   = { level = "full", backend = "ruzora-wgpu-cpu", since = "0.1.0",
             evidence = "docs/linux-test-machine-guide.md" }
 macos   = { level = "compile-only", backend = "none", note = "无真机解码路径" }
 android = { level = "full", backend = "ruzora-wgpu-cpu", since = "0.1.0",
-            capabilities = { video = "full", audio = "stub" },
+            capabilities = { video = "full", audio = "full" },
             evidence = "docs/android-device-report.md" }
 ```
 

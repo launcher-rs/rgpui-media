@@ -1,13 +1,13 @@
 //! 音频解码层的客观验证（不需要声卡、不需要人耳）。
 //!
-//! 背景：Android 音频输出当前是存根（[`crate::audio_stub`]），但「音轨能不能解」
-//! 与「解出来的 PCM 对不对」是两个可以脱离声卡、用机器断言的事实。本模块把这两件事
-//! 收敛成一个 [`AudioDecodeReport`]：采样率、声道、样本数、解码时长、峰值、RMS、
-//! 是否全为有限值。CI 用代码生成的 WAV 夹具验证解码管线；真机/本地可用
-//! [`verify_file`] 跑真实 AAC 音轨，把报告写进日志做自动断言。
+//! 背景：「音轨能不能解」与「解出来的 PCM 对不对」是脱离声卡、用人耳之外手段
+//! 可以断言的事实；即使输出层已接通（Android 走 cpal/AAudio），也需要这层先行的
+//! 客观检查。本模块把这两件事收敛成一个 [`AudioDecodeReport`]：采样率、声道、
+//! 样本数、解码时长、峰值、RMS、是否全为有限值。CI 用代码生成的 WAV 夹具验证
+//! 解码管线；真机/本地可用 [`verify_file`] 跑真实 AAC 音轨，把报告写进日志做自动断言。
 //!
 //! 边界：本模块只证明「音轨可解且 PCM 合理」，不证明「有声音输出」——后者属于
-//! 输出层，Android 尚未接通。见 `docs/android-device-report.md`。
+//! 输出层（Android 真机由 `audio_flinger` 轨道记录背书）。见 `docs/android-device-report.md`。
 
 use std::sync::Arc;
 

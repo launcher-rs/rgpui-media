@@ -193,15 +193,17 @@ triple/runner 标签。详见规范 §9。
   ffprobe 独立核对片源 48kHz/2ch/7.53s 吻合。
 - android_video 入口加启动自检，把报告写进 logcat，`grep 音频解码验证` 即可自动断言。
 
-**边界与契约**：这只证明音轨可解，不证明有声音输出。`capabilities.audio` 仍为 `stub`、
-`has_audio() == false`，不谎称支持。输出层（AAudio 通过 cpal 0.18 后端 + android-activity
-自动初始化的 ndk-context）技术路径已摸清但未接；同步层依赖输出层。详见真机报告。
+**边界与契约**：解码自检只证明音轨可解，不证明有声音输出。走查时 `capabilities.audio`
+为 `stub`、`has_audio() == false`；2026-12-26 已按本文摸清的路径（cpal 0.18 AAudio 后端 +
+android-activity 自动初始化的 ndk-context，minSdk 26 对齐）接通输出层，Android 契约更新为
+`audio = full` / `has_audio() == true`，真机 `audio_flinger` 轨道证据见 `docs/android-device-report.md`；
+听感/音画同步偏差与低延迟调优仍依赖人耳/后续量化。
 
 ## 13. 仍未解决
 
 - macOS：本地缺 C 交叉编译器，`cargo check --lib` 未能实跑；无真机，维持 `compile-only`，
   背书靠 CI 的 `check` job。
-- Android 音频**输出层**未接（存根），播放位置回落墙钟，视频照常播。解码层已自动验证；
-  若要音频 full 需接 AAudio 并补输出层/同步层验证（技术路径见 §12）。音色/听感仍依赖人耳。
+- Android 音频输出层已于 2026-12-26 接通（cpal/AAudio），真机 `audio_flinger` 验证轨道创建与
+  自然结束；遗留项是外放听感/underrun 调优与音画同步偏差量化（音色/听感仍依赖人耳）。
 - `Cargo.lock` 补进 ruzora main 新加的 `claxon` 依赖——本仓 lock 之前落后，不补则
   CI 的 `--locked` 失败。走查附带的必要同步。

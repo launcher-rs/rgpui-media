@@ -28,8 +28,8 @@ linux   = { level = "full", backend = "ruzora-wgpu-cpu", since = "0.1.0",
 macos   = { level = "compile-only", backend = "none",
             note = "无真机解码路径；source() 降级为空画面，请用 player()/producer() 自带帧来源" }
 android = { level = "full", backend = "ruzora-wgpu-cpu", since = "0.1.0",
-            capabilities = { video = "full", audio = "stub" },
-            note = "NDK 编译 + 真机 smoke 已验证；音频未接输出，视频照常播",
+            capabilities = { video = "full", audio = "full" },
+            note = "NDK 编译 + 真机 smoke 已验证；音频走 cpal/AAudio（API 26+）",
             evidence = "docs/android-device-report.md" }
 
 [lints]
@@ -64,6 +64,11 @@ rgpui-platform.workspace = true
 cpal = "0.18"
 rgpui-windows.workspace = true
 windows.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+# Android 走 cpal/AAudio（API 26+，与宿主 minSdk 对齐）；android-activity 已初始化
+# ndk-context，cpal 的设备枚举可直接通过 JNI 读取 AudioManager。
+cpal = "0.18"
 
 [target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
 # 同设备 wgpu 纹理上传：downcast 窗口借出的 WgpuRenderDevice 需要 wgpu 类型。

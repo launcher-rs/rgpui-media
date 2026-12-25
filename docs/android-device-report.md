@@ -15,7 +15,8 @@
 
 ## 验证时间
 
-2026-12-20（本记录随代码提交，日期即验证日）。
+- 视频 / 解码链路：2026-12-20（本记录随代码提交，日期即验证日）
+- 音频输出层（cpal/AAudio）真机复验：2026-12-26
 
 ## 验证链路
 
@@ -25,6 +26,8 @@ ruzora 纯 Rust 解码（H.264）
   → WgpuUploader 同设备 RGBA 纹理上传
   → scene.surfaces 采样（draw_surfaces）
   → WgpuRenderer present
+
+音频：ruzora-audio 流式解码 → Feeder 重采样/下混 → cpal/AAudio 输出（API 26+）
 ```
 
 ## 结果
@@ -40,7 +43,7 @@ ruzora 纯 Rust 解码（H.264）
 | 持续播放 | ✅ 间隔 2 秒两帧截图 SHA256 不同 |
 | 控制条 | ✅ 播放/暂停、进度、倍率、全屏按钮可见可用 |
 | 音频解码层 | ✅ 真机启动自检解出 AAC：48kHz/2ch、722944 样本、7.531s、RMS=0.0074、finite=true，与 ffprobe/本地工具一致 |
-| 音频输出层 | ⚠️ 未接（存根），`audio_error()` 如实报告，视频照常播；「音轨可解」≠「有声音」 |
+| 音频输出层 | ✅ cpal/AAudio 已接；`platform_support().has_audio() == true`，真机 `audio_flinger` 观察到 48kHz 轨道写入并自然结束（见下文） |
 
 ## 真机暴露并修复的两处主仓 cfg 门控
 
@@ -85,8 +88,8 @@ ruzora 纯 Rust 解码（H.264）
 | 层 | 客观指标 | 谁验证 |
 |---|---|---|
 | 解码层 | 采样率/声道/样本数/时长/RMS/是否有限值 | ✅ 已自动验证 |
-| 输出层 | AudioTrack 状态、`played_samples()` | ⚠️ Android 未接输出，暂不适用 |
-| 同步层 | 音画偏差 `audio_video_skew()` | ⚠️ 依赖输出层，暂不适用 |
+| 输出层 | `audio_flinger` 轨道存在与写入帧数、`platform_support` | ✅ 2026-12-26 AAudio 真机验证 |
+| 同步层 | 音画偏差 `audio_video_skew()` | ⚠️ 待量化（输出层已就绪） |
 
 解码层的客观验证做在 `src/audio_verify.rs`，产出一个 `AudioDecodeReport`：
 
@@ -108,9 +111,26 @@ peak=0.1317, chunks=353, finite=true, healthy=true
 
 `ffprobe` 独立核对片源：AAC 48kHz/立体声/7.53s——与解码报告时长 7.531s 吻合。
 
-**边界**：以上只证明音轨可解且 PCM 合理，不证明有声音输出。Android 输出层仍是存根，
-契约保持 `capabilities.audio = stub`（`platform_support().has_audio() == false`），
-不谎称支持。等接通 AAudio 后再补输出层（dumpsys audio / played_samples）与同步层验证。
+**边界**：以上只证明音轨可解且 PCM 合理，不证明有声音输出；输出层验证见下一节。
+音色/外放听感仍依赖人耳，音画同步偏差量化仍待补。
+
+## 音频输出层验证（2026-12-26，AAudio）
+
+接入方式：Android 目标直接启用 cpal 0.18（AAudio host，ndk `api-level-26`）。`android-activity`
+已初始化 `ndk-context`，cpal 可通过 JNI 读取 AudioManager 设备列表；播放器（Android 与 Linux
+共用 `ruzora_linux.rs`）的播放/暂停/seek/音量/倍率/音频主时钟全部复用真实 `audio.rs`，不再走存根。
+
+实测（同机同片源，sample.mp4 7.531s）：
+
+- 启动日志：`android_video: platform_support level=Full video=Full audio=Full has_audio=true`
+  （与 `Cargo.toml` metadata、README / crate 文档矩阵一致）。
+- 播放期间 `adb shell dumpsys media.audio_flinger` 出现本应用 PID 的 AudioMixer track，
+  记录形如：
+  `removeTrack_l ... <pid> ... 48000 ... FrmCnt ...`（48kHz），帧计数累计约 31.5 万帧
+  （≈6.6s，对应 7.5s 音轨的有效播放段），约 7.5 秒后随片源结束自然移除。
+- 结论：AAudio 输出流真实创建、持续从混音线程取数并正常收尾。**边界**：未验证外放听感/
+  音量；`audio_flinger` 在 debug 启动阶段观察到少量 underrun 计数，旧机低延迟调优留待后续，
+  可用设备的 `underruns=...` 一列跟踪回归。
 
 ## 复现
 
