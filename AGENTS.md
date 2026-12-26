@@ -26,6 +26,7 @@
 - `crates/rgpui-video/src/rgpui_video.rs`：`Video` 元素、`Player` trait、`FrameReader`、`BorrowedDeviceFrame`（paint 期取帧）、默认控制条；根模块重导出 `rgpui::{SurfaceProducer, SurfaceSource}`（不单独拆 platform crate，3D 视口 / 截图等可直接使用 `rgpui` 的类型）。
 - `crates/rgpui-video/src/ruzora_source.rs`：Windows 的 `RuzoraPlayer`，编排时钟/控制条/纹理上传，持有 `DecodeWorker` 与 `AudioEngine` 两个句柄；本文件不碰解码器，也不在 UI 线程解码。
 - `crates/rgpui-video/src/ffmpeg_backend.rs`：可选 feature `ffmpeg` 的 `FfmpegPlayer`（Windows：后台视频线程解 BGRA 帧进有界队列、cpal 音频线程 + 环形缓冲、D3D11 同设备上传（复用 `ruzora_source::Uploader`）、音频主时钟 / seek / 暂停 / 音量）；`ffmpeg_backend_stub.rs` 为其它平台的编译占位。
+- `crates/rgpui-video/src/gst_backend.rs`：可选 feature `gstreamer` 的 `GstPlayer`（Windows：`playbin` 管线负责解复用/解码/音频输出/音画同步，视频经 `videoconvert ! video/x-raw(BGRA) ! appsink` 交单槽最新帧，paint 期复用 `Uploader` 上传；bus 线程收集错误/EOS）；`gst_backend_stub.rs` 为其它平台的编译占位。
 - `crates/rgpui-video/src/decode.rs`：`DecodeWorker` 独占 `VideoSource` 的后台解码线程 + 有界帧队列（满时丢最旧帧、seek 用 epoch 合并）；UI 只写原子控制量并按当前时间取最新可显示帧。
 - `crates/rgpui-video/src/audio.rs`：Windows 音频输出（ruzora-audio 流式解码 + cpal/WASAPI 专用线程、环形缓冲、带限多相 sinc 重采样、输出设备枚举与运行时切换）。
 - `crates/rgpui-video/src/transport_player.rs`：把任意 `SurfaceProducer` 包成带 transport 的 `Player`。
@@ -42,6 +43,7 @@
     验证控制条与各实体状态同步、实体间互不串扰。
   - `playlist_player.rs`：播放列表 / 循环模式 + 媒体元数据（标题/封面/章节/时长）面板，演示按列表切视频与多音轨/字幕轨清单。
   - `ffmpeg_player.rs`：FFmpeg 后端示例（`required-features = ["ffmpeg"]`），显式 `video().player(FfmpegPlayer 实体)`。
+  - `gst_player.rs`：GStreamer 后端示例（`required-features = ["gstreamer"]`），显式 `video().player(GstPlayer 实体)`。
 
 ## 关键约束
 
@@ -115,6 +117,25 @@ cargo run -p rgpui-video --features ffmpeg --example ffmpeg_player -- [视频路
 - 不用 `rsmpeg`：0.18 的绑定在 FFmpeg 8.1+ 上 `AVFormatContext` 变为 opaque（字段访问编译失败）；`ffmpeg-next` 9.1 对齐 FFmpeg 9.1 且仍在维护。
 - FFmpeg 后端不改变 `video().source(path)` 语义：调用方要显式创建 `FfmpegPlayer` 实体并 `video().player(entity)`；暂不支持倍速与字幕叠加（v1 固定 1x、无字幕）。
 
+### 可选 GStreamer 后端（feature `gstreamer`，默认关闭）
+
+- 依赖 `gstreamer` / `gstreamer-video` / `gstreamer-app` 0.25（`gstreamer-sys` 通过 pkg-config 链接），默认 feature 不启用，默认 CI 门禁不编译它。
+- 本机需 GStreamer 1.28.x **MSVC x86_64** 单包安装（含 runtime + devel：`lib/pkgconfig`、`include/`、`lib/*.lib`、`bin/*.dll` 与插件；来源 `gstreamer.freedesktop.org/data/pkg/windows/<版本>/msvc/`）。无管理员权限时可用 Inno Setup 参数解到工具目录：
+  `gstreamer-1.0-msvc-x86_64-<版本>.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /NOICONS /CURRENTUSER /DIR=C:\code\tools\gstreamer\dist`（/S 是 NSIS 参数会弹出安装模式窗口）。
+- Windows 构建/运行环境变量（示例路径按本机调整）：
+
+```powershell
+$gst = 'C:\code\tools\gstreamer\dist'
+$env:PKG_CONFIG_PATH = "$gst\lib\pkgconfig"
+$env:PKG_CONFIG = 'F:\language\msys64\mingw64\bin\pkg-config.exe'  # 指向任意 pkg-config.exe
+$env:PATH = "$gst\bin;C:\Program Files\LLVM\bin;$env:PATH"       # 运行期需 GStreamer DLL 与插件
+cargo test -p rgpui-video --features gstreamer --lib
+cargo run -p rgpui-video --features gstreamer --example gst_player -- [视频路径]
+```
+
+- 实现走 `playbin` + 自定义视频 sink（`videoconvert ! video/x-raw,format=BGRA ! appsink`，`sync=true` 由管线时钟驱动），音频由管线默认 sink 输出，音画同步交给 GStreamer。`seek_simple` 用 `FLUSH | ACCURATE`，**不要加 `KEY_UNIT`**：MP4 关键帧稀疏时 KEY_UNIT 会回退到 0（sample.mp4 实测）。
+- 与 FFmpeg 后端一样不改变 `video().source(path)` 语义，需显式 `video().player(GstPlayer 实体)`；v1 固定 1x、无字幕，不支持 GStreamer 端倍速（`set_playback_rate` 忽略）。
+
 ### Android 平台（full，已真机验证）
 
 - 平台规范见 `docs/plugin-platform-spec.md`；本仓走查见 `docs/plugin-platform-audit-video.md`；
@@ -150,3 +171,4 @@ cargo run -p rgpui-video --features ffmpeg --example ffmpeg_player -- [视频路
 - D3D11 纹理等 COM 对象释放后地址会被分配器立即复用；设备切换测试别断言纹理指针变化，要用 `ID3D11DeviceChild::GetDevice()` 验证纹理归属新设备（地址复用会让「指针必须不同」的断言偶发失败）。
 - 显式 `expect` 会被 crate lint 拒绝；诊断临时代码提交前必须清掉。
 - FFmpeg 后端构建坑：`ffmpeg-sys-next` 的 bindgen 在 Windows 默认构建脚本栈（1 MB）上解析 FFmpeg 头会 `STATUS_STACK_OVERFLOW`，需 `RUSTFLAGS="-C link-arg=/STACK:33554432"`（仅开 `ffmpeg` feature 时）；`pkg-config.exe` 用 `PKG_CONFIG` 绝对路径传，别把 MSYS `mingw64\bin` 塞进 `PATH`（会污染 clang 头文件搜索）；FFmpeg 9.1 用 `ffmpeg-next` 9.1，不要用 `rsmpeg` 0.18。
+- GStreamer 后端坑：`seek_simple` 不能用 `KEY_UNIT`（MP4 会跳回 0，见上节）；`playbin` 的视频 sink 需要自定义 `Bin` + `GhostPad` 才能挂 `videoconvert ! capsfilter(BGRA) ! appsink`；暂不要用 `new_preroll` 回调里 `pull_preroll` 以免打断预卷流程（暂停 seek 可等播放后再刷新）；`gst_player` 首次启动会做插件扫描/预卷，首帧约 1 秒延迟属正常。

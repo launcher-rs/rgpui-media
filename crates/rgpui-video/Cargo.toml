@@ -45,6 +45,10 @@ default = []
 # 设 PKG_CONFIG / PKG_CONFIG_PATH / PATH 指向 FFmpeg shared 构建；
 # `video().source(path)` 仍固定走 ruzora，不会因本 feature 隐式切换。
 ffmpeg = ["dep:ffmpeg-next"]
+# GStreamer 解码后端：可选、默认关闭，作为 FFmpeg 之外的第二个后端 seam。
+# 需要本机 GStreamer 1.28 runtime + devel（pkg-config .pc / 头文件 / 导入库 / 插件），
+# 运行期需把 bin 与插件目录加入 PATH；`video().source(path)` 仍固定走 ruzora。
+gstreamer = ["dep:gstreamer", "dep:gstreamer-video", "dep:gstreamer-app"]
 # 高质量不变调倍速：纯 Rust WSOLA，默认关闭，保持现有整帧复制/丢弃行为不变。
 wsola-stretch = ["dep:wsola"]
 # Linux 音频输出（cpal/ALSA）。默认关闭：编译需要系统 libasound2-dev，
@@ -58,6 +62,10 @@ cpal = { version = "0.18", optional = true }
 # 选它而非 rsmpeg：rsmpeg 0.18 的绑定与 FFmpeg 8.1+ 的 AVFormatContext 布局不兼容，
 # ffmpeg-next 9.1 对齐 FFmpeg 9.1 且仍在维护。
 ffmpeg-next = { version = "9.1", optional = true }
+# GStreamer Rust 绑定：仅 `gstreamer` feature 启用；pipeline 负责解复用/解码/音频输出/同步。
+gstreamer = { version = "0.25", optional = true }
+gstreamer-video = { version = "0.25", optional = true }
+gstreamer-app = { version = "0.25", optional = true }
 rgpui.workspace = true
 ruzora-audio = { workspace = true, features = ["http"] }
 ruzora-container.workspace = true
@@ -118,3 +126,9 @@ path = "examples/audio_decode_verify.rs"
 name = "ffmpeg_player"
 path = "examples/ffmpeg_player.rs"
 required-features = ["ffmpeg"]
+
+# GStreamer 后端示例依赖可选 feature；默认构建不编译它。
+[[example]]
+name = "gst_player"
+path = "examples/gst_player.rs"
+required-features = ["gstreamer"]

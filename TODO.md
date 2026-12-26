@@ -66,6 +66,12 @@
   cpal 音频线程 + 环形缓冲，音频主时钟复用 `rebase_to_master`；`open` 同步探测尺寸/时长/是否有音轨。
   测试 5 项（元数据探测 / 首帧转 BGRA / 首段 PCM / 队列选帧 / 音频时钟），开 feature 后 `rgpui-video` 111 项通过；
   示例 `ffmpeg_player` 加载 `sample.mp4` 窗口存活 6 秒。v1 固定 1x、无字幕；`video().source(path)` 仍固定走 ruzora。
+- GStreamer 可选后端（2026-12-26，feature `gstreamer` 默认关）：`GstPlayer` 实现 `Player`（Windows 真机），
+  用 `gstreamer` / `gstreamer-video` / `gstreamer-app` 0.25 链接本机 GStreamer 1.28 MSVC x64（单包 runtime+devel）。
+  `playbin` 负责解复用/解码/音频输出/音画同步，视频分支 `videoconvert ! video/x-raw(BGRA) ! appsink` 单槽最新帧，
+  paint 期复用 `Uploader` 上传；bus 线程收集错误/EOS；音量继续走 `volume_gain` 平方映射。
+  seek 用 `FLUSH | ACCURATE`（`KEY_UNIT` 在 MP4 关键帧稀疏时会跳回 0）；测试 3 项，开 feature 后 `rgpui-video`
+  109 项通过；示例 `gst_player` 加载 `sample.mp4` 窗口存活 7 秒、stderr 为空；v1 固定 1x、无字幕。
 - 门禁基线：默认播放器 106/106 测试（含解码线程 8、色彩映射 1、格式路由 1、设备切换重建 2、
   播放生命周期 1、帧池满退让 1、快捷键映射/边界/动作 8、感知音量曲线 2、不变调倍速 4、
   快捷键事件派发 1、宽采样格式 1、设备下标映射 1、稳定 ID 记录/非法 ID 拒绝/旧下标兼容 3、

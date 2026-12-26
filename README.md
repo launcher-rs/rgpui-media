@@ -22,7 +22,7 @@ rgpui 的**媒体播放层**：视频元素、音频输出、字幕轨与音视�
 
 | crate | 职责 | 状态 |
 |---|---|---|
-| `rgpui-video` | `Player` trait、`video()` 元素、默认 HTML5 控制条、`RuzoraPlayer`；可选 feature `ffmpeg` 提供 `FfmpegPlayer`；根模块重导出 `SurfaceProducer` / `SurfaceSource` | 已落地 |
+| `rgpui-video` | `Player` trait、`video()` 元素、默认 HTML5 控制条、`RuzoraPlayer`；可选 feature `ffmpeg` 提供 `FfmpegPlayer`、`gstreamer` 提供 `GstPlayer`；根模块重导出 `SurfaceProducer` / `SurfaceSource` | 已落地 |
 | `rgpui-audio` | 游戏音频运行时：混音总线、SFX 并发池、BGM 状态机、2D 声像；默认纯逻辑零依赖，`ruzora-resources` 资源库 + `cpal-backend` 真实输出后端按 feature 启用 | 已落地 |
 | `ruplayer` | 桌面参考播放器二进制：音视频播放、播放列表/循环/随机、元数据与封面、章节跳转、字幕/多音轨、文件对话框与拖放 | 已落地 |
 
@@ -133,6 +133,35 @@ cargo run -p rgpui-video --features ffmpeg --example ffmpeg_player -- sample.mp4
 当前真机路径限 Windows：后台线程解码 BGRA 帧 + D3D11 同设备上传 + cpal 音频主时钟（支持播放/暂停、
 seek、音量/静音；v1 固定 1x 倍速、无字幕）。其它平台开启 feature 可编译但 `open` 返回不支持。
 `video().source(path)` 仍固定走 ruzora，不会因该 feature 隐式切换后端。
+
+## 可选 GStreamer 后端（feature `gstreamer`，默认关闭）
+
+与 FFmpeg 并列的第二个可选 `Player` 后端：开启 feature `gstreamer`（`gstreamer` /
+`gstreamer-video` / `gstreamer-app` 0.25 链接本机 GStreamer 1.28 MSVC x64 的 runtime + devel），
+由 `playbin` 负责解复用、解码、音频输出与音画同步，视频经
+`videoconvert ! video/x-raw,format=BGRA ! appsink` 交出 BGRA 帧，再走与 `RuzoraPlayer` 相同的
+D3D11 同设备上传：
+
+```rust
+use rgpui_video::{GstPlayer, video};
+
+let player = cx.new(|cx| {
+    let mut player = GstPlayer::open("movie.mkv").expect("打开失败");
+    player.start_heartbeat(cx);
+    player.play();
+    player
+});
+video().player(player).controls(true)
+```
+
+```sh
+# 需本机 GStreamer 1.28 MSVC x64（runtime + devel）与 pkg-config，环境变量见 AGENTS.md
+cargo test -p rgpui-video --features gstreamer --lib
+cargo run -p rgpui-video --features gstreamer --example gst_player -- sample.mp4
+```
+
+当前真机路径限 Windows，支持播放/暂停、seek、音量/静音；v1 固定 1x、无字幕。`video().source(path)`
+仍固定走 ruzora，不因 feature 隐式切换。
 
 ## 门禁
 
