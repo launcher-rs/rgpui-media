@@ -22,7 +22,7 @@
 
 ## 测试与 CI
 
-- [ ] 可选 feature 门禁：`wsola-stretch`、`ffmpeg`、`gstreamer` 目前不在 CI 覆盖范围
+- [ ] 可选 feature 门禁：`ffmpeg`、`gstreamer` 目前不在 CI 覆盖范围（`wsola-stretch` 已覆盖）
 - [ ] `tests/audio_decode_real.rs` 依赖外部 AAC 素材，当前 ignored
 - [ ] 真实视频 demo 回归（`ruzora_player` / `ruzora_source`）：画面非空、stderr 干净
 

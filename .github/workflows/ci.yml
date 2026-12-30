@@ -56,6 +56,13 @@ jobs:
         # Windows runner 自带 WARP，依赖 GPU 的单测真跑，不做可观测跳过。
         run: cargo test --workspace --locked --features rgpui-audio/cpal-backend
 
+      - name: wsola-stretch 门禁
+        working-directory: rgpui-video
+        # wsola-stretch 是可选 feature，默认门禁不会编译它；单独跑一遍保住不变调倍速后端。
+        run: |
+          cargo clippy -p rgpui-video --all-targets --locked --features wsola-stretch -- -D warnings
+          cargo test -p rgpui-video --lib --locked --features wsola-stretch
+
       - name: build demos
         working-directory: rgpui-video
         # 三个示例都要能链接：player（彩条）、ruzora_player / ruzora_source（真实视频）。
@@ -118,6 +125,8 @@ jobs:
           sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libfontconfig1-dev libfreetype-dev
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --workspace --locked
+          cargo clippy -p rgpui-video --all-targets --locked --features wsola-stretch -- -D warnings
+          cargo test -p rgpui-video --lib --locked --features wsola-stretch
 
   # Android 平台声明为 full，按规范必须有编译门禁。真机 smoke 由
   # docs/android-device-report.md 背书（GitHub 无通用真机 runner）。
