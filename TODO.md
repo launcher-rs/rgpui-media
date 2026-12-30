@@ -17,7 +17,6 @@
 
 - [ ] WSOLA 倍速的听感 / CPU 对比与默认策略评估
 - [ ] macOS 音频输出（当前 `audio_stub` 存根）
-- [ ] `rgpui-audio`：运行时切换输出设备与设备枚举（当前只打开宿主默认设备）
 - [ ] `rgpui-video` 的视频音频输出收敛到 `rgpui-audio` 的 `AudioBackend`（`docs/audio-design.md` 待补项）
 - [ ] 音画同步偏差的真机量化 / 听感验证（`av_sync_delta_secs()` 已提供只读观测）
 

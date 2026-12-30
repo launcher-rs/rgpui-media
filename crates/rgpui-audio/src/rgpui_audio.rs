@@ -66,7 +66,7 @@ pub use backend::{AudioBackend, PlaybackParams, SilentBackend};
 pub use bgm::{BgmPhase, BgmPlayer, BgmStep};
 pub use bus::{MixBus, Mixer};
 #[cfg(feature = "cpal-backend")]
-pub use cpal_backend::CpalRuzoraBackend;
+pub use cpal_backend::{AudioOutputDevice, CpalRuzoraBackend};
 pub use error::AudioError;
 pub use ids::{AudioSourceId, BusId, VoiceId};
 #[cfg(feature = "ruzora-resources")]

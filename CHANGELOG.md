@@ -10,6 +10,8 @@
 
 - `rgpui-audio`：`PlaybackParams::pitch`（`0.25..=4.0`，越界钳制）与运行时
   `CpalRuzoraBackend::set_voice_pitch` / `set_voice_looping`
+- `rgpui-audio`：输出设备枚举与运行时切换（`output_devices` / `set_output_device_id` /
+  `set_default_output_device`，未显式选设备时跟随系统默认）
 
 ### 修复
 

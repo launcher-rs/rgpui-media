@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample};
@@ -37,6 +37,19 @@ const POLL_INTERVAL: Duration = Duration::from_millis(5);
 const MIX_CHUNK_FRAMES: usize = 256;
 /// 自然结束事件队列上限：调用方长期不轮询 `take_finished` 时丢弃最旧事件，避免无限增长。
 const MAX_FINISHED_EVENTS: usize = 1024;
+/// 跟随系统默认输出设备的检查间隔（插拔耳机等会切换默认设备）。
+const DEFAULT_DEVICE_CHECK_INTERVAL: Duration = Duration::from_secs(1);
+
+/// 一个可持久化选择的输出设备。
+///
+/// `id` 来自 cpal 稳定 ID（跨重启 / 重连有效），`name` 只用于展示、不能用来选路。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AudioOutputDevice {
+    /// 序列化后的 cpal `DeviceId`（例如 `wasapi:<endpoint>`）。
+    pub id: String,
+    /// 人类可读的设备名。
+    pub name: String,
+}
 
 /// 真实输出后端：资源库 + cpal 输出流 + 专用混音线程。
 ///
@@ -49,8 +62,6 @@ pub struct CpalRuzoraBackend {
     library: AudioLibrary,
     shared: Arc<BackendShared>,
     thread: Option<JoinHandle<()>>,
-    sample_rate: u32,
-    channels: u16,
     next_voice: u64,
 }
 
@@ -65,8 +76,8 @@ impl CpalRuzoraBackend {
             .spawn(move || run_output_thread(thread_shared, init_tx))
             .map_err(|error| AudioError::Backend(format!("启动音频线程失败: {error}")))?;
 
-        let init = match init_rx.recv() {
-            Ok(Ok(format)) => format,
+        match init_rx.recv() {
+            Ok(Ok(_)) => {}
             Ok(Err(error)) => {
                 let _ = thread.join();
                 return Err(AudioError::Backend(error));
@@ -75,14 +86,12 @@ impl CpalRuzoraBackend {
                 let _ = thread.join();
                 return Err(AudioError::Backend("音频线程在初始化前退出".to_string()));
             }
-        };
+        }
 
         Ok(Self {
             library: AudioLibrary::new(),
             shared,
             thread: Some(thread),
-            sample_rate: init.0,
-            channels: init.1,
             next_voice: 1,
         })
     }
@@ -153,7 +162,44 @@ impl CpalRuzoraBackend {
 
     /// 当前设备声道数（用于诊断；正式播放路径按设备实际格式自动适配）。
     pub fn channels(&self) -> u16 {
-        self.channels
+        lock(&self.shared.output_format).1
+    }
+
+    /// 枚举当前宿主可用的输出设备（稳定 ID + 展示名）。
+    pub fn output_devices() -> Vec<AudioOutputDevice> {
+        output_devices()
+            .map(|devices| {
+                devices
+                    .iter()
+                    .filter_map(|device| {
+                        let id = device_id_string(device).ok()?;
+                        Some(AudioOutputDevice {
+                            id,
+                            name: device_name(device),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// 当前请求的输出设备稳定 ID；`None` 表示宿主默认设备。
+    pub fn output_device_id(&self) -> Option<String> {
+        lock(&self.shared.output_device).clone()
+    }
+
+    /// 按稳定 ID 切换输出设备；`None` 表示回到宿主默认设备。
+    ///
+    /// 混音线程在下一轮重建输出流并保留各语音的播放位置；目标不可用时保留旧流，
+    /// 错误可从 [`Self::last_error`] 读取。
+    pub fn set_output_device_id(&self, id: Option<String>) {
+        let id = id.filter(|id| !id.is_empty());
+        *lock(&self.shared.output_device) = id;
+    }
+
+    /// 回到宿主默认输出设备。
+    pub fn set_default_output_device(&self) {
+        self.set_output_device_id(None);
     }
 
     /// 混音线程最近一次记录的错误（资源解码失败、输出流错误等）。
@@ -231,7 +277,7 @@ impl CpalRuzoraBackend {
 impl AudioBackend for CpalRuzoraBackend {
     /// 输出设备实际采样率（Hz）。
     fn sample_rate(&self) -> u32 {
-        self.sample_rate
+        lock(&self.shared.output_format).0
     }
 
     /// 从资源库分配一份语音并加入混音；资源未注册或分配失败时返回后端错误。
@@ -251,8 +297,10 @@ impl AudioBackend for CpalRuzoraBackend {
             start_secs: f64::from(params.start_secs),
         };
         let mut voice = self.library.spawn_voice(source, voice_params)?;
+
+        let (sample_rate, channels) = *lock(&self.shared.output_format);
         voice
-            .set_output_format(self.sample_rate, u32::from(self.channels.max(1)))
+            .set_output_format(sample_rate, u32::from(channels.max(1)))
             .map_err(|error| AudioError::Backend(error.to_string()))?;
 
         let raw = self.next_voice;
@@ -350,6 +398,10 @@ struct BackendShared {
     finished: Mutex<VecDeque<u64>>,
     shutdown: AtomicBool,
     error: Mutex<Option<String>>,
+    /// 请求的输出设备稳定 ID；`None` 表示宿主默认设备。混音线程据此重建输出流。
+    output_device: Mutex<Option<String>>,
+    /// 当前输出流实际格式（采样率、声道数）；切换设备后更新。
+    output_format: Mutex<(u32, u16)>,
 }
 
 impl BackendShared {
@@ -361,6 +413,8 @@ impl BackendShared {
             finished: Mutex::new(VecDeque::new()),
             shutdown: AtomicBool::new(false),
             error: Mutex::new(None),
+            output_device: Mutex::new(None),
+            output_format: Mutex::new((48_000, 2)),
         }
     }
 
@@ -450,33 +504,115 @@ fn mix_voice_frames(pcm: &[f32], channels: usize, gain: f32, pan: f32, out: &mut
     }
 }
 
-/// 音频线程入口：打开输出流、回报初始化结果，然后进入混音循环。
+/// 音频线程入口：打开当前请求的输出设备并进入「检查切换 + 混音」循环。
+///
+/// 初始化结果通过 `init_tx` 回报给构造方；首次打开失败时线程直接退出。
 fn run_output_thread(
     shared: Arc<BackendShared>,
     init_tx: mpsc::Sender<Result<(u32, u16), String>>,
 ) {
-    match open_output_stream(Arc::clone(&shared)) {
-        Ok((stream, sample_rate, channels)) => {
-            if init_tx.send(Ok((sample_rate, channels))).is_err() {
-                // 构造方已经放弃句柄，直接退出并释放输出流。
-                return;
+    let mut init_tx = Some(init_tx);
+    let mut stream: Option<cpal::Stream> = None;
+    let mut format: (u32, u16) = (0, 0);
+    let mut chunk: Vec<f32> = Vec::new();
+    // 上一次绑定的请求设备与实际的设备 ID（跟随系统默认时用）。
+    let mut bound_request: Option<Option<String>> = None;
+    let mut bound_device_id: Option<String> = None;
+    let mut last_default_check = Instant::now();
+
+    while !shared.shutdown.load(Ordering::Acquire) {
+        let requested = lock(&shared.output_device).clone();
+        // 需要重建输出流：尚未打开、请求变了、或跟随默认时系统默认设备变了。
+        let mut need_open = stream.is_none()
+            || bound_request
+                .as_ref()
+                .is_none_or(|bound| bound != &requested);
+        if !need_open
+            && requested.is_none()
+            && last_default_check.elapsed() >= DEFAULT_DEVICE_CHECK_INTERVAL
+        {
+            last_default_check = Instant::now();
+            let current_default = default_output_device_id();
+            if should_follow_default(bound_device_id.as_deref(), current_default.as_deref()) {
+                need_open = true;
             }
-            mix_loop(&shared, sample_rate, channels);
-            drop(stream);
         }
-        Err(error) => {
-            // 构造方句柄可能已丢弃，初始化错误发送失败无需处理。
-            if init_tx.send(Err(error)).is_err() {}
+
+        if need_open {
+            match open_output_stream(Arc::clone(&shared), requested.as_deref()) {
+                Ok((new_stream, rate, channels, device_id)) => {
+                    let had_stream = stream.is_some();
+                    format = (rate, channels);
+                    *lock(&shared.output_format) = format;
+                    // 输出格式可能变了：把现有语音重新对齐到新设备的采样率/声道数。
+                    for slot in lock(&shared.mixer).voices.iter_mut() {
+                        if let Err(error) = slot
+                            .voice
+                            .set_output_format(rate, u32::from(channels.max(1)))
+                        {
+                            shared.set_error(format!("音频语音格式切换失败: {error}"));
+                        }
+                    }
+                    lock(&shared.ring).clear();
+                    // 先停旧流再启动新流，避免两路流同时消费同一环形缓冲。
+                    stream = None;
+                    match new_stream.play() {
+                        Ok(()) => stream = Some(new_stream),
+                        Err(error) => {
+                            let message = format!("启动音频输出失败: {error}");
+                            if !had_stream {
+                                if let Some(tx) = init_tx.take() {
+                                    let _ = tx.send(Err(message));
+                                }
+                                return;
+                            }
+                            shared.set_error(message);
+                        }
+                    }
+                    bound_request = Some(requested);
+                    bound_device_id = device_id;
+                    chunk = vec![0.0f32; MIX_CHUNK_FRAMES * usize::from(channels.max(1))];
+                    if let Some(tx) = init_tx.take()
+                        && tx.send(Ok((rate, channels))).is_err()
+                    {
+                        // 构造方已经放弃句柄，直接退出并释放输出流。
+                        return;
+                    }
+                }
+                Err(error) => {
+                    if stream.is_none() {
+                        if let Some(tx) = init_tx.take() {
+                            let _ = tx.send(Err(error));
+                        }
+                        return;
+                    }
+                    shared.set_error(error);
+                    // 记住这次尝试，避免每轮反复重试失败的目标。
+                    if requested.is_none() {
+                        bound_device_id = default_output_device_id();
+                    }
+                    bound_request = Some(requested);
+                }
+            }
         }
+
+        if stream.is_none() {
+            thread::sleep(POLL_INTERVAL);
+            continue;
+        }
+        mix_step(&shared, format.0, format.1, &mut chunk);
     }
+    drop(stream);
 }
 
-/// 打开宿主默认输出设备并启动输出流，返回流与设备实际采样率 / 声道数。
-fn open_output_stream(shared: Arc<BackendShared>) -> Result<(cpal::Stream, u32, u16), String> {
-    let host = cpal::default_host();
-    let device = host
-        .default_output_device()
-        .ok_or_else(|| "没有可用的音频输出设备".to_string())?;
+/// 打开指定输出设备（`None` = 宿主默认）的输出流，返回流、实际采样率/声道数与设备 ID。
+/// 建好不自动播放：由调用方在停旧流、切换格式并清缓冲之后再 `play()`。
+fn open_output_stream(
+    shared: Arc<BackendShared>,
+    device_id: Option<&str>,
+) -> Result<(cpal::Stream, u32, u16, Option<String>), String> {
+    let device = select_output_device(device_id)?;
+    let resolved_id = device_id_string(&device).ok();
     let supported = device
         .default_output_config()
         .map_err(|error| format!("读取音频输出配置失败: {error}"))?;
@@ -504,10 +640,7 @@ fn open_output_stream(shared: Arc<BackendShared>) -> Result<(cpal::Stream, u32, 
         other => return Err(format!("不支持的音频输出采样格式: {other:?}")),
     }
     .map_err(|error| format!("创建音频输出流失败: {error}"))?;
-    stream
-        .play()
-        .map_err(|error| format!("启动音频输出失败: {error}"))?;
-    Ok((stream, sample_rate, channels))
+    Ok((stream, sample_rate, channels, resolved_id))
 }
 
 /// 按设备采样类型泛型创建输出流。
@@ -540,30 +673,29 @@ where
     }
 }
 
-/// 混音循环：把环形缓冲补到目标长度，直到收到关机信号。
-fn mix_loop(shared: &BackendShared, sample_rate: u32, channels: u16) {
+/// 混音一步：把环形缓冲补到目标长度；`chunk` 为按当前声道数预分配的复用缓冲。
+fn mix_step(shared: &BackendShared, sample_rate: u32, channels: u16, chunk: &mut [f32]) {
     let channels = usize::from(channels.max(1));
     let target_samples = (f64::from(sample_rate.max(1)) * BUFFER_SECS) as usize * channels;
-    let mut chunk = vec![0.0f32; MIX_CHUNK_FRAMES * channels];
+    let queued = lock(&shared.ring).len();
+    if queued >= target_samples {
+        thread::sleep(POLL_INTERVAL);
+        return;
+    }
+    let shortfall_frames = (target_samples - queued).div_ceil(channels);
+    let frames = shortfall_frames.clamp(1, MIX_CHUNK_FRAMES);
+    let needed = frames * channels;
+    let Some(out) = chunk.get_mut(..needed) else {
+        return;
+    };
+    out.fill(0.0);
 
-    while !shared.shutdown.load(Ordering::Acquire) {
-        let queued = lock(&shared.ring).len();
-        if queued >= target_samples {
-            thread::sleep(POLL_INTERVAL);
-            continue;
-        }
-        let shortfall_frames = (target_samples - queued).div_ceil(channels);
-        let frames = shortfall_frames.clamp(1, MIX_CHUNK_FRAMES);
-        let needed = frames * channels;
-        chunk[..needed].fill(0.0);
-
-        let produced = mix_active_voices(shared, &mut chunk[..needed], channels, frames);
-        if produced {
-            lock(&shared.ring).extend(chunk[..needed].iter().copied());
-        } else {
-            // 没有活跃语音时不预填静音，避免新语音被已缓冲的静音推迟触发。
-            thread::sleep(POLL_INTERVAL);
-        }
+    let produced = mix_active_voices(shared, out, channels, frames);
+    if produced {
+        lock(&shared.ring).extend(out.iter().copied());
+    } else {
+        // 没有活跃语音时不预填静音，避免新语音被已缓冲的静音推迟触发。
+        thread::sleep(POLL_INTERVAL);
     }
 }
 
@@ -612,6 +744,59 @@ fn mix_active_voices(
     true
 }
 
+/// 设备展示名：取 cpal description 的 name，失败时给占位名。
+fn device_name(device: &cpal::Device) -> String {
+    device
+        .description()
+        .map(|description| description.name().to_string())
+        .unwrap_or_else(|_| "(unnamed)".to_string())
+}
+
+/// 稳定设备 ID：cpal 0.18 起 `DeviceId` 可序列化，跨重启 / 重连可持久化。
+fn device_id_string(device: &cpal::Device) -> Result<String, String> {
+    device
+        .id()
+        .map(|id| id.to_string())
+        .map_err(|error| format!("读取音频设备 ID 失败: {error}"))
+}
+
+/// 系统当前默认输出设备的稳定 ID；没有默认设备时为 `None`。
+fn default_output_device_id() -> Option<String> {
+    cpal::default_host()
+        .default_output_device()
+        .and_then(|device| device_id_string(&device).ok())
+}
+
+/// 枚举当前宿主的输出设备；仅用于展示与 ID 解析，不参与实际选路。
+fn output_devices() -> Result<Vec<cpal::Device>, String> {
+    cpal::default_host()
+        .output_devices()
+        .map(|devices| devices.collect())
+        .map_err(|error| format!("枚举输出设备失败: {error}"))
+}
+
+/// 按稳定 ID 选设备；`None` 走宿主默认。ID 无效或设备已拔掉时返回错误。
+fn select_output_device(id: Option<&str>) -> Result<cpal::Device, String> {
+    let host = cpal::default_host();
+    match id {
+        None => host
+            .default_output_device()
+            .ok_or_else(|| "没有可用的音频输出设备".to_string()),
+        Some(raw) => {
+            let parsed: cpal::DeviceId = raw
+                .parse()
+                .map_err(|error| format!("解析音频设备 ID \"{raw}\" 失败: {error}"))?;
+            host.device_by_id(&parsed)
+                .ok_or_else(|| format!("音频输出设备 {raw} 当前不可用"))
+        }
+    }
+}
+
+/// 当前流绑定的设备与系统默认不一致时，应跟随默认重建输出流。
+fn should_follow_default(stream_device: Option<&str>, current_default: Option<&str>) -> bool {
+    stream_device != current_default
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -631,6 +816,14 @@ mod tests {
         assert_eq!(sanitize_pitch(99.0), 4.0);
         assert_eq!(sanitize_pitch(-1.0), 0.25);
         assert_eq!(sanitize_pitch(f32::NAN), 1.0);
+    }
+
+    #[test]
+    fn follows_default_device_only_when_it_changes() {
+        assert!(!should_follow_default(Some("wasapi:a"), Some("wasapi:a")));
+        assert!(should_follow_default(Some("wasapi:a"), Some("wasapi:b")));
+        assert!(should_follow_default(None, Some("wasapi:b")));
+        assert!(!should_follow_default(None, None));
     }
 
     #[test]
@@ -723,6 +916,14 @@ mod tests {
         };
         assert!(backend.sample_rate() > 0);
         assert!(backend.channels() > 0);
+
+        // 设备枚举与切换 API：空串回落默认，恢复默认不 panic。
+        let devices = CpalRuzoraBackend::output_devices();
+        assert!(devices.iter().all(|device| !device.id.is_empty()));
+        backend.set_output_device_id(Some(String::new()));
+        assert_eq!(backend.output_device_id(), None);
+        backend.set_default_output_device();
+        assert_eq!(backend.output_device_id(), None);
 
         let source = AudioSourceId::from("sfx/tone");
         let registered = backend.register_pcm(source.clone(), vec![0.1; 4_800], 48_000, 1);

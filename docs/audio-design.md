@@ -166,7 +166,8 @@ library.unregister(&AudioSourceId::from("sfx/hit"))?;            // 有活跃语
 - `AudioLibrary`（`ruzora-resources`）：PCM / 预加载（文件与内存字节）/ 流式注册与卸载、元信息查询
 - `CpalRuzoraBackend`（`cpal-backend`）：资源库委托、多语音混音线程、增益 / 声像 / 音调、
   `read_frames_reuse` 零分配读取、自然结束事件（`take_finished`）；`PlaybackParams::pitch`
-  与运行时 `set_voice_pitch` / `set_voice_looping`（`0.25..=4.0`，越界钳制）
+  与运行时 `set_voice_pitch` / `set_voice_looping`（`0.25..=4.0`，越界钳制）；
+  输出设备枚举与运行时切换（稳定 `DeviceId`，未显式选设备时跟随系统默认）
 - `SfxPool::release_finished`：批量归还自然结束的音效名额（配合 `backend.take_finished()`）
 - `examples/game_audio.rs`：BGM 淡入循环 + 多音效 + 总线音量调节 + 自然结束回收；无声卡或 `--silent` 走 `SilentBackend`
 - 打开 `cpal-backend` 后 35 项单测 + 1 项文档测试；`#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]`
@@ -177,7 +178,6 @@ library.unregister(&AudioSourceId::from("sfx/hit"))?;            // 有活跃语
 
 待补：
 
-- 运行时切换输出设备与设备枚举（当前只打开宿主默认设备；稳定 ID 选路可参考 `rgpui-video/src/audio.rs`）
 - 将 `rgpui-video/src/audio.rs` 的视频音频输出也迁到共享后端
 
 ## 相关文档
