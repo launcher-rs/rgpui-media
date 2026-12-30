@@ -209,3 +209,10 @@ CI（`.github/workflows/ci.yml`）在 Windows 上跑上面两套（含 `cpal-bac
 在 Linux / macOS 上跑默认 feature 的 check；Linux 侧另装 `libasound2-dev` 后
 `cargo check -p rgpui-audio --lib --features cpal-backend`，确保上游 `ruzora-audio`
 的 API 变更（例如新增字段）在 Linux 也能被编译检查到。
+
+## 发布
+
+1. 版本号统一在根 `Cargo.toml` 的 `[workspace.package].version` 维护；
+2. **发布前必须等 CI 全绿**（尤其 Windows job 的 `cpal-backend` 编译），
+   本地可用上面的门禁复跑，避免只跑默认 feature 漏掉真实后端；
+3. `cargo publish -p rgpui-audio --dry-run` / `-p rgpui-video --dry-run` 通过后再正式发布。
