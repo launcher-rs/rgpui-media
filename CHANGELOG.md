@@ -19,6 +19,7 @@
 
 - 依赖切到 crates.io：`rgpui` 1.9.0、`ruzora` 0.3.0，CI 不再 checkout 私有 ruzora 仓库
 - Android CI job 使用 runner 自带 NDK clang 作为 cc 交叉编译器
+- Linux CI 补齐 `cargo clippy --workspace --all-targets` 与 `cargo test --workspace`
 - 缺素材时跳过 `engine_outputs_samples_on_default_device` 测试
 
 ### 文档

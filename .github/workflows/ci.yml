@@ -61,9 +61,9 @@ jobs:
         # 三个示例都要能链接：player（彩条）、ruzora_player / ruzora_source（真实视频）。
         run: cargo build --examples --locked --features rgpui-audio/cpal-backend
 
-  # macOS / Linux 不实现真机解码渲染，只保证核心 crate 能编译。
-  # 平台相关代码全在 #[cfg(target_os = "windows")] 之后，这两个平台只编译 controls /
-  # transport_player 与平台接缝，不碰 cpal / D3D11，因此不需要图形/音频系统库。
+  # macOS 只保证核心 crate 能编译；Linux 另外跑与 Windows 同覆盖的
+  # workspace clippy（--all-targets）与 test（含 examples / ruplayer）。
+  # 平台相关代码大多在 #[cfg(target_os = "windows")] 之后，Linux 走 wgpu 上传路径。
   check:
     strategy:
       fail-fast: false
@@ -107,6 +107,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libasound2-dev
           cargo check -p rgpui-audio --lib --locked --features cpal-backend
+
+      - name: workspace clippy & test (Linux)
+        if: runner.os == 'Linux'
+        working-directory: rgpui-video
+        # 与 Windows job 同覆盖：--all-targets 会编译 examples，链接 rgpui-linux
+        # 需要 X11 相关开发库。
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libfontconfig1-dev libfreetype-dev
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
 
   # Android 平台声明为 full，按规范必须有编译门禁。真机 smoke 由
   # docs/android-device-report.md 背书（GitHub 无通用真机 runner）。

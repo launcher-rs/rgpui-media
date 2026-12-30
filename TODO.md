@@ -26,8 +26,6 @@
 ## 测试与 CI
 
 - [ ] 可选 feature 门禁：`wsola-stretch`、`ffmpeg`、`gstreamer` 目前不在 CI 覆盖范围
-- [ ] Linux CI 补齐 `cargo clippy --workspace --all-targets` 与 `cargo test --workspace`
-      （需装 `libxkbcommon-dev` / `libxcb1-dev` 等系统库，当前只 `cargo check --lib`）
 - [ ] `tests/audio_decode_real.rs` 依赖外部 AAC 素材，当前 ignored
 - [ ] 真实视频 demo 回归（`ruzora_player` / `ruzora_source`）：画面非空、stderr 干净
 
