@@ -223,6 +223,8 @@ impl AudioBackend for CpalRuzoraBackend {
             loop_start: 0.0,
             loop_end: None,
             pitch: 1.0,
+            // ruzora-audio 0.3.0 新增保调变速字段，恒定 1.0 表示不改变播放速度。
+            tempo: 1.0,
             start_secs: f64::from(params.start_secs),
         };
         let mut voice = self.library.spawn_voice(source, voice_params)?;

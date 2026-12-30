@@ -109,6 +109,17 @@ jobs:
           cargo check -p rgpui-audio --lib --locked
           cargo check -p rgpui-audio --lib --locked --features ruzora-resources
 
+      - name: cpal-backend check (Linux)
+        if: runner.os == 'Linux'
+        working-directory: rgpui-video
+        # Linux 上装 ALSA 开发库后也编译 cpal-backend：Windows job 已覆盖真实后端，
+        # 这里再兜一层，避免上游 ruzora-audio API 变更（如 VoiceParams 新增字段）
+        # 只在 Windows job 才暴露、Linux 本地开发毫无察觉。
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev
+          cargo check -p rgpui-audio --lib --locked --features cpal-backend
+
   # Android 平台声明为 full，按规范必须有编译门禁。真机 smoke 由
   # docs/android-device-report.md 背书（GitHub 无通用真机 runner）。
   android:
