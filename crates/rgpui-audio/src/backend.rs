@@ -18,28 +18,36 @@ pub struct PlaybackParams {
     pub looping: bool,
     /// 起始偏移（秒，`0` 表示从头播放）。
     pub start_secs: f32,
+    /// 播放速率 / 音调倍率 `0.25..=4.0`（`1.0` 为原速；大于 1 变快且变调）。
+    pub pitch: f32,
 }
 
 impl Default for PlaybackParams {
-    /// 默认参数：满音量、居中、不循环、从头播放。
+    /// 默认参数：满音量、居中、不循环、从头播放、原速。
     fn default() -> Self {
         Self {
             gain: 1.0,
             pan: 0.0,
             looping: false,
             start_secs: 0.0,
+            pitch: 1.0,
         }
     }
 }
 
 impl PlaybackParams {
-    /// 按协议范围钳制参数（增益 `0..=1`、声像 `-1..=1`、起点 `>=0`）。
+    /// 按协议范围钳制参数（增益 `0..=1`、声像 `-1..=1`、起点 `>=0`、音调 `0.25..=4.0`）。
     ///
     /// 各字段本身是公开的，后端实现入口应调用本方法，避免越界值传到 DSP。
     pub fn clamped(mut self) -> Self {
         self.gain = self.gain.clamp(0.0, 1.0);
         self.pan = self.pan.clamp(-1.0, 1.0);
         self.start_secs = self.start_secs.max(0.0);
+        self.pitch = if self.pitch.is_finite() {
+            self.pitch.clamp(0.25, 4.0)
+        } else {
+            1.0
+        };
         self
     }
 }
@@ -162,17 +170,34 @@ mod tests {
             pan: -2.0,
             looping: true,
             start_secs: -1.0,
+            pitch: 0.1,
         }
         .clamped();
         assert_eq!(params.gain, 1.0);
         assert_eq!(params.pan, -1.0);
         assert!(params.looping);
         assert_eq!(params.start_secs, 0.0);
+        assert_eq!(params.pitch, 0.25);
+
+        // pitch 上限与 NaN 都回到合法区间。
+        let high = PlaybackParams {
+            pitch: 99.0,
+            ..Default::default()
+        }
+        .clamped();
+        assert_eq!(high.pitch, 4.0);
+        let nan = PlaybackParams {
+            pitch: f32::NAN,
+            ..Default::default()
+        }
+        .clamped();
+        assert_eq!(nan.pitch, 1.0);
 
         let default = PlaybackParams::default();
         assert_eq!(default.gain, 1.0);
         assert_eq!(default.pan, 0.0);
         assert!(!default.looping);
         assert_eq!(default.start_secs, 0.0);
+        assert_eq!(default.pitch, 1.0);
     }
 }

@@ -12,7 +12,7 @@ rgpui 的**游戏音频运行时**：混音总线、SFX 并发池、BGM 状态�
 - `BgmPlayer`：BGM 状态机（循环 / 淡入淡出 / 定位），调用方按 `dt` 步进
 - `Spatial2D` / `equal_power_gains`：2D 声像（equal-power）
 - `AudioBackend` trait：音频输出边界；`SilentBackend` 为无设备降级
-- `CpalRuzoraBackend`（`cpal-backend`）：cpal + ruzora-audio 真实输出
+- `CpalRuzoraBackend`（`cpal-backend`）：cpal + ruzora-audio 真实输出（增益 / 声像 / 音调 / 循环）
 - `AudioLibrary`（`ruzora-resources`）：`AudioSourceId` → PCM / 文件流式句柄
 
 ## 特性（features）

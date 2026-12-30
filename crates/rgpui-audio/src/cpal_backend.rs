@@ -203,6 +203,29 @@ impl CpalRuzoraBackend {
             None => true,
         }
     }
+
+    /// 修改指定语音的播放速率 / 音调倍率（`0.25..=4.0`，越界钳制；大于 1 变快且变调）。
+    ///
+    /// 返回 `false` 表示该语音已不存在或参数被 ruzora 拒绝；未知句柄安全 no-op。
+    pub fn set_voice_pitch(&self, voice: VoiceId, pitch: f32) -> bool {
+        let pitch = sanitize_pitch(pitch);
+        let mut mixer = lock(&self.shared.mixer);
+        let Some(slot) = mixer.voices.iter_mut().find(|slot| slot.id == voice.raw()) else {
+            return false;
+        };
+        slot.voice.set_pitch(f64::from(pitch)).is_ok()
+    }
+
+    /// 开关指定语音的循环播放（从资源开头到末尾）。
+    ///
+    /// 返回 `false` 表示该语音已不存在；未知句柄安全 no-op。
+    pub fn set_voice_looping(&self, voice: VoiceId, looping: bool) -> bool {
+        let mut mixer = lock(&self.shared.mixer);
+        let Some(slot) = mixer.voices.iter_mut().find(|slot| slot.id == voice.raw()) else {
+            return false;
+        };
+        slot.voice.set_loop(looping, 0.0, None).is_ok()
+    }
 }
 
 impl AudioBackend for CpalRuzoraBackend {
@@ -222,7 +245,7 @@ impl AudioBackend for CpalRuzoraBackend {
             looping: params.looping,
             loop_start: 0.0,
             loop_end: None,
-            pitch: 1.0,
+            pitch: f64::from(sanitize_pitch(params.pitch)),
             // ruzora-audio 0.3.0 新增保调变速字段，恒定 1.0 表示不改变播放速度。
             tempo: 1.0,
             start_secs: f64::from(params.start_secs),
@@ -373,6 +396,15 @@ fn sanitize_pan(pan: f32) -> f32 {
         pan.clamp(-1.0, 1.0)
     } else {
         0.0
+    }
+}
+
+/// 非法音调（NaN / 越界）统一钳到 ruzora 支持的 `0.25..=4.0`。
+fn sanitize_pitch(pitch: f32) -> f32 {
+    if pitch.is_finite() {
+        pitch.clamp(0.25, 4.0)
+    } else {
+        1.0
     }
 }
 
@@ -593,6 +625,15 @@ mod tests {
     }
 
     #[test]
+    fn sanitize_pitch_clamps_to_ruzora_range() {
+        assert_eq!(sanitize_pitch(1.5), 1.5);
+        assert_eq!(sanitize_pitch(0.0), 0.25);
+        assert_eq!(sanitize_pitch(99.0), 4.0);
+        assert_eq!(sanitize_pitch(-1.0), 0.25);
+        assert_eq!(sanitize_pitch(f32::NAN), 1.0);
+    }
+
+    #[test]
     fn stereo_balance_center_is_unity_and_hard_pans_favor_one_side() {
         let center = stereo_balance_gains(0.0);
         assert_near(center[0], 1.0);
@@ -694,6 +735,7 @@ mod tests {
                 pan: 0.25,
                 looping: true,
                 start_secs: 0.0,
+                pitch: 1.0,
             },
         );
         assert!(played.is_ok(), "启动语音失败: {played:?}");
@@ -747,6 +789,17 @@ mod tests {
             "定位后位置应接近 0.5s，实际 {sought}"
         );
         assert!(!backend.voice_is_finished(voice), "暂停不应视为自然结束");
+
+        // 运行时改音调 / 循环：活跃语音返回 true，未知句柄返回 false 且不 panic。
+        assert!(backend.set_voice_pitch(voice, 1.5));
+        assert!(
+            backend.set_voice_pitch(voice, 99.0),
+            "越界音调应被钳制后接受"
+        );
+        assert!(backend.set_voice_looping(voice, true));
+        assert!(backend.set_voice_looping(voice, false));
+        assert!(!backend.set_voice_pitch(VoiceId::new(9_999), 1.5));
+        assert!(!backend.set_voice_looping(VoiceId::new(9_999), true));
 
         // 未知句柄安全返回。
         assert!(!backend.seek_voice(VoiceId::new(9_999), 0.2));

@@ -6,6 +6,11 @@
 
 ## [未发布]
 
+### 新增
+
+- `rgpui-audio`：`PlaybackParams::pitch`（`0.25..=4.0`，越界钳制）与运行时
+  `CpalRuzoraBackend::set_voice_pitch` / `set_voice_looping`
+
 ### 修复
 
 - Linux `RuzoraPlayer` 补齐字幕/音轨查询与切换 API（`subtitle_tracks`、`subtitles_enabled`、

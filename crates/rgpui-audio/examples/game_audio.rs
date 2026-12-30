@@ -154,6 +154,7 @@ fn run_show<B: AudioBackend>(backend: &mut B, bgm_duration: Option<f32>, realtim
                 pan,
                 looping: false,
                 start_secs: 0.0,
+                pitch: 1.0,
             };
             match backend.play(&source, params) {
                 Ok(voice) => {
