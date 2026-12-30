@@ -4,7 +4,7 @@ description = "rgpui 的游戏音频运行时：混音总线、SFX 并发池、B
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish = false
+repository.workspace = true
 
 [lints]
 workspace = true

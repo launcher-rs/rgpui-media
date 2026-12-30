@@ -15,6 +15,7 @@ opt-level = 3
 edition = "2024"
 license = "Apache-2.0"
 version = "0.1.0"
+repository = "https://github.com/launcher-rs/rgpui-media"
 
 [workspace.lints.rust]
 unexpected_cfgs = { level = "allow" }
@@ -39,10 +40,10 @@ rgpui-platform = "1.9.0"
 rgpui-windows = "1.9.0"
 
 # 纯 Rust 解码栈：ruzora 提供 MP4 解复用与 H.264/AV1 解码。
-ruzora-audio = { path = "../ruzora/crates/ruzora-audio" }
-ruzora-container = { path = "../ruzora/crates/ruzora-container" }
-ruzora-playback = { path = "../ruzora/crates/ruzora-playback" }
-ruzora-video = { path = "../ruzora/crates/ruzora-video" }
+ruzora-audio = { version = "0.3.0" }
+ruzora-container = { version = "0.3.0" }
+ruzora-playback = { version = "0.3.0" }
+ruzora-video = { version = "0.3.0" }
 
 # Linux 同设备纹理上传接缝（WgpuRenderDevice）与 wgpu 类型。
 rgpui-wgpu = "1.9.0"

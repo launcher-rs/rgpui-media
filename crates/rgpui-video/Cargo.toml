@@ -4,7 +4,8 @@ description = "rgpui 的视频视图：Player、transport 与可替换控制条"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
-publish = false
+repository.workspace = true
+
 
 # 平台支持声明（规范见 docs/plugin-platform-spec.md）。三处矩阵之一：
 # Cargo.toml metadata / lib.rs 文档 / README 必须一致。

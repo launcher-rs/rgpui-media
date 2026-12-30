@@ -6241,7 +6241,6 @@ name = "ruplayer"
 version = "0.1.0"
 dependencies = [
  "rgpui",
- "rgpui-audio",
  "rgpui-platform",
  "rgpui-video",
 ]
@@ -6483,7 +6482,9 @@ checksum = "679f76f8d37b64e49d9820245aea31d83d76ddf5e58487b026174066c105ff3b"
 
 [[package]]
 name = "ruzora-audio"
-version = "0.2.0"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc64056edd4015c010e040cca32430dac697897412dc1f1c90bc612f928211f3"
 dependencies = [
  "opus-rs",
  "opuscule",
@@ -6498,8 +6499,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ruzora-av1"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df695c68f71428cb8be0acd7287c707177c73e11a94dfd493f30ffcf9124e0a0"
+dependencies = [
+ "bytes",
+ "ruzora-core",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "ruzora-codec"
-version = "0.2.0"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8cf0c709b0f52f1ecb88e36f2860403e18807488c23d09a189acb60dd28a3e95"
 dependencies = [
  "bytes",
  "oxideav-core",
@@ -6513,6 +6527,7 @@ dependencies = [
  "rusty_h264-common",
  "rusty_h264-decoder",
  "rusty_h265",
+ "ruzora-av1",
  "ruzora-container",
  "ruzora-core",
  "theora_nrp",
@@ -6522,7 +6537,9 @@ dependencies = [
 
 [[package]]
 name = "ruzora-container"
-version = "0.2.0"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5d48738cfd7e7788800ef746a3c9793bfd37f0f174b7b79f43d2dd3f554ed712"
 dependencies = [
  "aes",
  "bytes",
@@ -6540,7 +6557,9 @@ dependencies = [
 
 [[package]]
 name = "ruzora-core"
-version = "0.2.0"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4fe6a94e9893e6ded280f8083d37863221a827f2d8801db5cc7f6c65329ca4fd"
 dependencies = [
  "bytes",
  "thiserror 2.0.24",
@@ -6548,7 +6567,9 @@ dependencies = [
 
 [[package]]
 name = "ruzora-playback"
-version = "0.2.0"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df2f8e2dc42e3e40b679230c080cfb5227b9746eb43bd389af6a02199161bf41"
 dependencies = [
  "bytes",
  "ruzora-codec",
@@ -6562,7 +6583,9 @@ dependencies = [
 
 [[package]]
 name = "ruzora-subtitle"
-version = "0.2.0"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d61b4fb3019ec56f2529265b84e6961cb1c1e22c8e2254e65447045b79fbeacb"
 dependencies = [
  "ab_glyph",
  "ruzora-core",
@@ -6572,7 +6595,9 @@ dependencies = [
 
 [[package]]
 name = "ruzora-video"
-version = "0.2.0"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d653884ce1cc2733e3def8820c0777afd2e70870d7e5b6a6f03ada6e9cab3074"
 dependencies = [
  "bytes",
  "image",
