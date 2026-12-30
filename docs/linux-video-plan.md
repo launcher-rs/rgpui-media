@@ -70,8 +70,8 @@ fd 交给渲染器直接导入纹理，避免走 CPU 回读再上传。
 3. `RuzoraPlayer` 的 Linux 对应物：复用 `Player` trait、`Clock`、控制条接线；解码
    线程与队列沿用 `decode.rs` 的 trait 化成果（届时把 `DecodeWorker` 泛化到"帧源"
    而非绑定 ruzora `VideoSource`）。
-4. `video().source(path)` 在 Linux 分支接上新播放器（当前该语法糖仅 Windows）。
-5. `examples/ruzora_source.rs` / `multi_video.rs` 去掉"仅 Windows"注释，在 Linux 跑真机。
+4. ✅ `video().source(path)` 在 Linux 分支接上新播放器（已完成）。
+5. ✅ `examples/ruzora_source.rs` / `multi_video.rs` 去掉"仅 Windows"注释，在 Linux 跑真机（已完成）。
 6. 文档：README「当前边界」去掉 Linux 缺口；TODO 本项勾选完成。
 
 ## 验证清单（必须在 Linux 真机完成）

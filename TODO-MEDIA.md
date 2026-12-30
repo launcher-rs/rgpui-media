@@ -65,6 +65,8 @@
 - [x] 多音轨切换（多语言）——`RuzoraPlayer::audio_tracks()` 保留语言/编码/声道描述，新增 `current_audio_track_index` / `set_audio_track_index`，跳过无容器 ID 的轨道
 - [x] 播放列表 / 循环模式——复用 `ruzora_playback::Playlist`（含 `RepeatMode` / 随机 / 位置恢复），`rgpui-video` 根模块重导出；示例 `playlist_player`
 - [x] 媒体元数据（封面 / 章节 / 时长）——复用 `ruzora_container::probe_metadata`，提供 `probe_metadata` / `probe_metadata_bytes` / `playlist_item` / `playlist_from_paths` 并重导出 `MediaMetadata` / `Chapter` / `CoverArt`
+- [ ] FFmpeg / GStreamer 后端补齐 v1 缺口：倍速、字幕、多音轨，以及非 Windows 平台实现
+- [ ] HLS 网络源的字幕/音轨枚举与音轨切换（当前仅本地文件支持）
 
 ### P5 — 参考播放器 `ruplayer`
 

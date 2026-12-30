@@ -7,7 +7,6 @@
 rgpui 的**媒体播放层**：视频元素、音频输出、字幕轨与音视频同步。独立 git 仓库，
 通过 registry 依赖已发布的 `rgpui` 1.9.0+ 核心，不修改主仓。
 
-> 起点代码复制自 `rgpui-video`（原仓库保留不动），在其基础上扩展为完整媒体层。
 > 设计目标见 [`DESIGN.md`](DESIGN.md)，媒体层规划见 [`TODO-MEDIA.md`](TODO-MEDIA.md)，
 > 视频元素本身待办见 [`TODO.md`](TODO.md)，游戏音频运行时设计见 [`docs/audio-design.md`](docs/audio-design.md)。
 

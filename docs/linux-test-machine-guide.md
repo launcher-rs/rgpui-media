@@ -1,7 +1,7 @@
-# Linux 真机测试与开发指南（rgpui-video）
+# Linux 真机测试与开发指南（rgpui-media）
 
 > 用途：现在有一台可用于开发测试的 Linux 机器，本文给出从环境准备到真实视频
-> 播放验证的可操作路线。本文只覆盖**本仓 `rgpui-video` 的视频栈**；渲染器 / GPU /
+> 播放验证的可操作路线。本文只覆盖**本仓 `rgpui-media`（`rgpui-video` crate）的视频栈**；渲染器 / GPU /
 > dmabuf 导入属于主仓，见 `../rgpui/docs/linux-gpu-real-machine-verification.md`，
 > 生产者接口设计与字段约束见同目录 `linux-video-plan.md`。三份文档不要互相替代：
 > 本文负责「在这台机器上按顺序做什么、怎么算通过」。
@@ -21,21 +21,20 @@
 
 ## 1. 环境准备
 
-### 1.1 两仓布局
+### 1.1 仓库布局
 
-`ruzora` 仍是 path 依赖，必须与本仓在同一父目录落成兄弟目录；`rgpui` 系列走
-registry 1.9.0，不再需要本地工作树：
+`rgpui`（1.9.0）与 `ruzora`（0.3.0）系列都已发布到 crates.io，直接 clone 本仓即可，
+不需要再 checkout 兄弟仓库：
 
 ```
 <work>/
-├── rgpui-video/   # 本仓，分支 main
-└── ruzora/        # 分支 main
+└── rgpui-media/   # 本仓，分支 master
 ```
 
 ```bash
 mkdir -p ~/work && cd ~/work
-git clone https://github.com/launcher-rs/rgpui-video.git
-git clone https://github.com/launcher-rs/ruzora.git
+git clone https://github.com/launcher-rs/rgpui-media.git
+cd rgpui-media
 ```
 
 注意：`rgpui` 系列已用 registry 1.9.0（`SurfaceFramePool` /

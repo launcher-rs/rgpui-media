@@ -1,6 +1,6 @@
 # AGENTS.md - rgpui-video 开发指南
 
-本文件记录 `rgpui-video` 仓库的开发边界、分层、门禁与踩坑。框架原理和 Surface 接缝定义读隔壁 `rgpui` 的 `docs/` / `skills/`；解码器细节读 `../ruzora/`。中文环境，文本读取优先用 Read / Glob / Grep，含中文输出的 PowerShell 命令注意 UTF-8。
+本文件记录 `rgpui-media` 仓库的开发边界、分层、门禁与踩坑。框架原理和 Surface 接缝定义读隔壁 `rgpui` 的 `docs/` / `skills/`；解码器细节读 `../ruzora/`。中文环境，文本读取优先用 Read / Glob / Grep，含中文输出的 PowerShell 命令注意 UTF-8。
 
 ## 仓库边界
 
@@ -9,17 +9,19 @@
   - 本仓库拥有：`Player` trait、`video()` 元素、控制条、`RuzoraPlayer`、`TransportPlayer`、平台解码器接入。
   - `../ruzora` 拥有 MP4 解复用、H.264 / AV1 解码与容器 `colr` 色彩元数据解析；本仓库只消费 `VideoSource` / `VideoFrame` 及其色彩访问器。
 - `rgpui` 系列走已发布的 registry 1.9.0（`rgpui` / `rgpui-platform` / `rgpui-windows` /
-  `rgpui-wgpu` / `rgpui-android`），`ruzora` 系列仍是 path 指向 `../ruzora/crates/*`。
+  `rgpui-wgpu` / `rgpui-android`），`ruzora` 系列走 registry 0.3.0（`ruzora-audio` /
+  `ruzora-container` / `ruzora-playback` / `ruzora-video`）。
   保持 crate 名和 `use rgpui::…` 写法不变；以后升级主仓只改 workspace 版本号。
-- 真实视频当前只在 Windows 接通；macOS / Linux 不实现真机路径，但要保证对应 CI 能编译。
+- 真实视频在 Windows（D3D11）与 Linux/Android（wgpu CPU 上传）接通；macOS 是 compile-only
+  占位（降级空画面），各平台都要保证对应 CI 能编译。
 - `Player` trait 是后端接缝：FFmpeg / VideoToolbox / VA-API 等解码后端实现它后用
   `video().player(entity)` 接入。`video().source(path)` 专指 ruzora 快捷方式，不要让它
   根据 feature 隐式切换后端。FFmpeg 可选后端（feature `ffmpeg`，默认关）用 `ffmpeg-next` 9.1
   链接本机 FFmpeg 共享库（不引 CLI 进程），当前只有 Windows 真机路径（`FfmpegPlayer`），
   其它平台保留可编译占位；GStreamer 仍是后续可选方向。
 - 本仓 CI 在 `.github/workflows/ci.yml`：Windows job 跑 fmt/clippy/test/build examples（WARP 真跑），
-  macOS/Linux job 只 `cargo check --lib`。只剩 `ruzora` 是 path 依赖，本仓与 `../ruzora` 两个
-  checkout 落成兄弟目录即可；rgpui 系列用 registry 1.9.0，CI 不再 checkout 主仓工作树。
+  macOS/Linux job 只 `cargo check --lib`。`rgpui`（1.9.0）与 `ruzora`（0.3.0）都走 registry，
+  CI 不需要额外 checkout 兄弟仓库。
 
 ## 结构
 
@@ -156,7 +158,7 @@ cargo run -p rgpui-video --features gstreamer --example gst_player -- [视频路
 
 ## 提交与推送
 
-- 分支：`main`，Conventional Commits 标题，中文正文说明为什么。
+- 分支：`master`，Conventional Commits 标题，中文正文说明为什么。
 - 若同时改了 `rgpui` 主仓接缝与本仓库消费者，先提交并推送主仓，再在本仓库更新 workspace 依赖版本并推送。
 - 提交前：相关包 clippy `-D warnings` + fmt + 受影响测试 + `agent-audit 0/0`；真实视频改动额外跑一次 demo，确认窗口存活、画面非空、stderr 干净。
 - 仓库是公开的：不提交密钥、家目录路径、机器名、私有会话、原始日志与 `target/` 产物。

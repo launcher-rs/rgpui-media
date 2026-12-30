@@ -6,8 +6,7 @@
 
 ## 0. 先说清楚当前状态
 
-- `rgpui-video` **未发布**（`publish = false`），1.9 也未发布。现在只能通过
-  path 或 git 依赖接入，不要指望 `cargo add rgpui-video`（会报包不存在）。
+- `rgpui-video` 已发布（0.1.2），`rgpui` 1.9.x 也已发布，直接从 crates.io 接入即可。
 - 本组件不是独立应用框架，它是**主仓 rgpui 的一个 element 扩展**。`video()`
   返回的是 rgpui 元素，所以消费方必然同时是 rgpui 应用。只依赖本 crate 编译
   会 `unresolved import rgpui`——这不是 bug，是集成契约，见下一节。
@@ -23,7 +22,7 @@
 [dependencies]
 rgpui = { version = "1.9.0", default-features = false }
 rgpui-platform = "1.9.0"
-rgpui-video = { path = "../rgpui-video/crates/rgpui-video" }
+rgpui-video = "0.1"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 rgpui-windows = "1.9.0"
@@ -124,7 +123,7 @@ rgpui android run               # 构建 + 安装 + 启动 + logcat
 | 视频解码 + 出画面 | ✅ ruzora 纯 Rust 解码 + wgpu 同设备上传，真机验证通过 |
 | 控制条（播放/暂停/拖动/倍率） | ✅ 与桌面同一套 |
 | 宽高比 | ✅ 默认 `Contain` 等比居中 |
-| 音频输出 | ⚠️ 存根，无声音；`platform_support().has_audio()` 返回 false |
+| 音频输出 | ✅ cpal/AAudio（API 26+）；`platform_support().has_audio()` 返回 true |
 | 设备 | 需 arm64 真机（API 26+）；`cargo ndk -t arm64-v8a -P 31` |
 
 ## 5. 自检
