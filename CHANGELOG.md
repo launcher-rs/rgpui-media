@@ -34,6 +34,8 @@
 
 ### 文档
 
+- `docs/audio-design.md` 补充 WSOLA 倍速后端 CPU 吞吐基准（基本后端 441–574x 实时，
+  WSOLA 4.8–18.4x）与「默认保持基本后端」的策略结论
 - README 补徽章、安装说明、门禁与发布检查；移除「起点代码复制自 rgpui-video」说明
 - 更新 AGENTS.md / 消费方集成指南 / Linux 真机指南 / 平台规范中的依赖与状态描述
 - 新增本 CHANGELOG.md，清理 TODO.md 中已完成的条目

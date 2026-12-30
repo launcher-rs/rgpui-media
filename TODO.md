@@ -15,7 +15,7 @@
 
 ## 音频
 
-- [ ] WSOLA 倍速的听感 / CPU 对比与默认策略评估
+- [ ] WSOLA 倍速的主观听感评估（CPU 对比与默认策略已记录在 `docs/audio-design.md`）
 - [ ] macOS 音频输出（当前 `audio_stub` 存根）
 - [ ] `rgpui-video` 的视频音频输出收敛到 `rgpui-audio` 的 `AudioBackend`（`docs/audio-design.md` 待补项）
 - [ ] 音画同步偏差的真机量化 / 听感验证（`av_sync_delta_secs()` 已提供只读观测）

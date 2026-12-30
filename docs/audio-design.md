@@ -176,6 +176,19 @@ library.unregister(&AudioSourceId::from("sfx/hit"))?;            // 有活跃语
 （含 Opus Vorbis 布局重排）、零分配 `read_frames_into` / `read_frames_reuse`、
 `take_finished` 结束事件队列、`register_file_as_pcm` / `register_bytes_as_pcm`。
 
+### 倍速后端 CPU 吞吐基准
+
+`cargo test -p rgpui-video --lib --release audio::tests::stretch_throughput -- --ignored --nocapture`
+（30 秒 48 kHz 立体声合成信号，模拟 Feeder 的 0.25s 有界缓冲），Windows release 实测：
+
+| 后端 | 0.5x | 1x | 2x |
+| --- | --- | --- | --- |
+| 基本（整帧复制/丢弃） | 441x 实时 | 574x 实时 | 530x 实时 |
+| WSOLA（`wsola-stretch`） | 4.8x 实时 | 9.5x 实时 | 18.4x 实时 |
+
+默认仍用基本后端（开销可忽略）；WSOLA 在 0.5x 约占单核 20%，且带约 0.2s 前瞻延迟，
+因此只作为可选 feature 提供。主观听感对比未自动验证。
+
 待补：
 
 - 将 `rgpui-video/src/audio.rs` 的视频音频输出也迁到共享后端
