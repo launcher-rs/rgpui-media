@@ -5879,7 +5879,7 @@ dependencies = [
 
 [[package]]
 name = "rgpui-audio"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "cpal",
  "ruzora-audio",
@@ -6047,7 +6047,7 @@ dependencies = [
 
 [[package]]
 name = "rgpui-video"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "cpal",
  "ffmpeg-next",
@@ -6238,7 +6238,7 @@ dependencies = [
 
 [[package]]
 name = "ruplayer"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "rgpui",
  "rgpui-platform",

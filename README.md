@@ -1,11 +1,28 @@
 # rgpui-media
 
+[![CI](https://github.com/launcher-rs/rgpui-media/actions/workflows/ci.yml/badge.svg)](https://github.com/launcher-rs/rgpui-media/actions/workflows/ci.yml)
+[![crates.io rgpui-video](https://img.shields.io/crates/v/rgpui-video.svg)](https://crates.io/crates/rgpui-video)
+[![crates.io rgpui-audio](https://img.shields.io/crates/v/rgpui-audio.svg)](https://crates.io/crates/rgpui-audio)
+
 rgpui 的**媒体播放层**：视频元素、音频输出、字幕轨与音视频同步。独立 git 仓库，
 通过 registry 依赖已发布的 `rgpui` 1.9.0+ 核心，不修改主仓。
 
 > 起点代码复制自 `rgpui-video`（原仓库保留不动），在其基础上扩展为完整媒体层。
 > 设计目标见 [`DESIGN.md`](DESIGN.md)，媒体层规划见 [`TODO-MEDIA.md`](TODO-MEDIA.md)，
 > 视频元素本身待办见 [`TODO.md`](TODO.md)，游戏音频运行时设计见 [`docs/audio-design.md`](docs/audio-design.md)。
+
+## 安装
+
+```toml
+[dependencies]
+rgpui-video = "0.1"   # 视频元素 / Player / 控制条 / AudioFilePlayer
+rgpui-audio = "0.1"   # 游戏音频运行时（默认零依赖；按 feature 启用真实输出）
+rgpui = "1.9"         # 主仓 UI / 渲染 / 游戏运行时（本仓依赖它）
+```
+
+可选 feature：`rgpui-audio` 的 `cpal-backend`（cpal 真实输出）、`ruzora-resources`（资源库）；
+`rgpui-video` 的 `wsola-stretch`（保调倍速）、`linux-audio`（Linux ALSA 输出）、
+`ffmpeg` / `gstreamer`（可选解码后端）。
 
 ## 定位
 
@@ -103,8 +120,8 @@ cargo test -p rgpui-audio --features cpal-backend
 
 `crates/ruplayer` 是本仓库 dogfooding 的桌面播放器（参考主流播放器布局）：
 
-- 视频走 `RuzoraPlayer` + `video()`；纯音频走 `rgpui-audio` 的 `CpalRuzoraBackend`
-  并实现 `Player`，因此统一复用 `video_controls` 控制条（播放/暂停、拖动进度、音量/静音、
+- 视频走 `RuzoraPlayer` + `video()`；纯音频走 `rgpui_video::AudioFilePlayer`（底层复用
+  真实音频引擎），实现 `Player`，因此统一复用 `video_controls` 控制条（播放/暂停、拖动进度、音量/静音、
   倍率、全屏与时间码）；
 - 左侧播放列表（打开/添加、循环模式、随机、点击切歌）；中间视频画面或音频封面；
   右侧媒体信息（标题/艺人/专辑/时长/文件、封面缩略图、章节点击跳转、音轨/字幕状态与切换）；
@@ -182,4 +199,13 @@ cargo run -p rgpui-video --features gstreamer --example gst_player -- sample.mp4
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --offline -- -D warnings
 cargo test --workspace
+
+# 含 cpal 真实后端的门禁（Windows；Linux 先装 libasound2-dev）
+cargo clippy --workspace --all-targets --features rgpui-audio/cpal-backend -- -D warnings
+cargo test --workspace --features rgpui-audio/cpal-backend
 ```
+
+CI（`.github/workflows/ci.yml`）在 Windows 上跑上面两套（含 `cpal-backend`），
+在 Linux / macOS 上跑默认 feature 的 check；Linux 侧另装 `libasound2-dev` 后
+`cargo check -p rgpui-audio --lib --features cpal-backend`，确保上游 `ruzora-audio`
+的 API 变更（例如新增字段）在 Linux 也能被编译检查到。
