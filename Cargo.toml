@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/rgpui-video",
     "crates/rgpui-audio",
+    "crates/rgpui-recorder",
     "crates/ruplayer",
     "examples/android_video",
 ]
@@ -46,9 +47,13 @@ rgpui-windows = "1.9.0"
 
 # 纯 Rust 解码栈：ruzora 提供 MP4 解复用与 H.264/AV1 解码。
 ruzora-audio = { version = "0.3.0" }
+ruzora-codec = { version = "0.3.0" }
 ruzora-container = { version = "0.3.0" }
+ruzora-core = { version = "0.3.0" }
 ruzora-playback = { version = "0.3.0" }
+ruzora-transcode = { version = "0.3.0" }
 ruzora-video = { version = "0.3.0" }
+bytes = "1"
 
 # Linux 同设备纹理上传接缝（WgpuRenderDevice）与 wgpu 类型。
 rgpui-wgpu = "1.9.0"

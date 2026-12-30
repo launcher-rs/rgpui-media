@@ -1,0 +1,58 @@
+[package]
+name = "rgpui-recorder"
+description = "rgpui 媒体层录制：一行封装音频采集（麦克风 / 系统回环）、重采样混音与动态设备切换"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[features]
+default = []
+# Linux 音频采集（cpal/ALSA）需要系统 libasound2-dev，默认关闭。
+linux-audio = [
+    "dep:cpal",
+    "dep:ruzora-audio",
+    "dep:ruzora-transcode",
+    "dep:ruzora-codec",
+    "dep:ruzora-container",
+    "dep:ruzora-core",
+    "dep:rusty_aac",
+    "dep:bytes",
+]
+
+[dependencies]
+ruzora-video.workspace = true
+ruzora-audio = { workspace = true, optional = true }
+ruzora-transcode = { workspace = true, optional = true }
+ruzora-codec = { workspace = true, optional = true }
+ruzora-container = { workspace = true, optional = true }
+ruzora-core = { workspace = true, optional = true }
+rusty_aac = { version = "2.3.1", optional = true }
+bytes = { workspace = true, optional = true }
+cpal = { version = "0.18", optional = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+cpal = "0.18"
+ruzora-audio.workspace = true
+ruzora-transcode.workspace = true
+ruzora-codec.workspace = true
+ruzora-container.workspace = true
+ruzora-core.workspace = true
+rusty_aac = "2.3.1"
+bytes.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+cpal = "0.18"
+ruzora-audio.workspace = true
+ruzora-transcode.workspace = true
+ruzora-codec.workspace = true
+ruzora-container.workspace = true
+ruzora-core.workspace = true
+rusty_aac = "2.3.1"
+bytes.workspace = true

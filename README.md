@@ -40,6 +40,7 @@ rgpui = "1.9"         # 主仓 UI / 渲染 / 游戏运行时（本仓依赖它�
 |---|---|---|
 | `rgpui-video` | `Player` trait、`video()` 元素、默认 HTML5 控制条、`RuzoraPlayer`；可选 feature `ffmpeg` 提供 `FfmpegPlayer`、`gstreamer` 提供 `GstPlayer`；根模块重导出 `SurfaceProducer` / `SurfaceSource` | 已落地 |
 | `rgpui-audio` | 游戏音频运行时：混音总线、SFX 并发池、BGM 状态机、2D 声像；默认纯逻辑零依赖，`ruzora-resources` 资源库 + `cpal-backend` 真实输出后端按 feature 启用 | 已落地 |
+| `rgpui-recorder` | 录制一行封装：录音（系统回环 / 麦克风、动态设备切换）、录屏（RGBA 帧 → H.264 → MP4，可音画同录）、截图 PNG 落盘与基础编辑（`crop` / `resize` / `rotate` / 翻转）；Linux 需 `linux-audio` feature | 已落地 |
 | `ruplayer` | 桌面参考播放器二进制：音视频播放、播放列表/循环/随机、元数据与封面、章节跳转、字幕/多音轨、文件对话框与拖放 | 已落地 |
 
 平台接缝不单独建 crate：`SurfaceProducer` / `SurfaceSource` 直接来自主仓 `rgpui`，由 `rgpui-video`

@@ -12,6 +12,15 @@
   `CpalRuzoraBackend::set_voice_pitch` / `set_voice_looping`
 - `rgpui-audio`：输出设备枚举与运行时切换（`output_devices` / `set_output_device_id` /
   `set_default_output_device`，未显式选设备时跟随系统默认）
+- 新增 `rgpui-recorder`：音频录制一行封装（`record_audio` / `record_system_audio` /
+  `record_microphone`），内置设备枚举、系统输出回环 / 麦克风采集、重采样混音与动态设备
+  切换（插拔 / 默认输出变更后自动换源，时间线补静音不中断）；输出格式按扩展名推断
+  `.wav` / `.aac` / `.m4a` / `.mp3`（流式编码复用 `ruzora-transcode`）
+- `rgpui-recorder`：录屏与音画同录（`ScreenRecording` / `ScreenRecordConfig` / `RgbaFrame`），
+  RGBA 帧 → H.264 → MP4；可选同时录音频（AAC），音视频共用统一 `RecordingClock`
+- `rgpui-recorder`：截图落盘 `save_screenshot(&RgbaFrame, path)`（PNG，复用 `ruzora-video` 的图片桥接）
+- `rgpui-recorder`：`edit` 图片编辑模块——`crop` / `resize` / `rotate` / `flip_horizontal` /
+  `flip_vertical`（输入输出均为 `RgbaFrame`，底层复用 `ruzora-video` 滤镜）
 
 ### 修复
 
@@ -30,6 +39,8 @@
 - Android CI job 使用 runner 自带 NDK clang 作为 cc 交叉编译器
 - Linux CI 补齐 `cargo clippy --workspace --all-targets` 与 `cargo test --workspace`
 - CI 补充 `wsola-stretch` feature 的 clippy/test 门禁（Windows 与 Linux job）
+- `tests/audio_decode_real.rs` 改用仓库内 AAC 测试素材（`tests/fixtures/audio_aac.m4a`），
+  从 ignored 变为默认执行
 - 缺素材时跳过 `engine_outputs_samples_on_default_device` 测试
 
 ### 文档
