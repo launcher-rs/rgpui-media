@@ -62,6 +62,14 @@ impl AudioEngine {
         None
     }
 
+    /// 存根没有音轨可切：与真实引擎保持同名 API 形状。
+    pub fn set_audio_track(&self, _track: Option<u32>) {}
+
+    /// 存根永远回到容器默认轨。
+    pub fn audio_track(&self) -> Option<u32> {
+        None
+    }
+
     // 与真实引擎保留同名兼容 API；存根仅为保持签名一致。
     #[allow(deprecated)]
     pub fn set_output_device(&self, _index: u64) {}

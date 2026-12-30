@@ -17,7 +17,10 @@ use rgpui::{
     AsyncApp, Context, DevicePixels, Size, SurfaceSource, WeakEntity, YuvColorSpace, YuvToRgb,
 };
 use rgpui_wgpu::WgpuRenderDevice;
-use ruzora_playback::VideoSource;
+use ruzora_playback::{
+    MediaTrackInfo, MediaTracks, PlaylistEntry, SubtitlePlaylist, SubtitleSource, VideoSource,
+    discover_external_subtitles,
+};
 
 use crate::audio_engine::{AudioEngine, AudioOutputDevice};
 use crate::color::{color_space_from_source, yuv420_to_rgba};
@@ -56,6 +59,12 @@ pub struct RuzoraPlayer {
     muted: bool,
     /// 音频输出引擎；无音频轨、无声卡或未编译音频时内部记错，视频照常播。
     audio: AudioEngine,
+    /// 内嵌/外挂字幕播放列表；没有字幕时为空。
+    subtitles: SubtitlePlaylist,
+    /// 可选音频轨清单（打开时从媒体清单读取，含语言/编码/声道信息）。
+    audio_tracks: Vec<MediaTrackInfo>,
+    /// 当前音轨在清单中的下标。
+    audio_track_index: usize,
     heartbeat_started: bool,
     /// 最近一次上传错误，供宿主观测（解码错误由 `decoder` 在取帧时合并进来）。
     last_error: Option<String>,
@@ -66,17 +75,39 @@ impl RuzoraPlayer {
     pub fn open(path: impl AsRef<std::path::Path>) -> Result<Self, String> {
         let path = path.as_ref();
         let source = VideoSource::open(path).map_err(|error| error.to_string())?;
-        Self::from_source(source, AudioEngine::start(path))
+        // 字幕加载失败不影响播放：内嵌轨全部进列表，再追加同名外挂字幕。
+        let mut subtitles = SubtitleSource::open(path)
+            .ok()
+            .and_then(|source| SubtitlePlaylist::from_source(&source).ok())
+            .unwrap_or_default();
+        for external in discover_external_subtitles(path) {
+            let _ = subtitles.push_external(external);
+        }
+        // 音轨清单保留完整描述（语言/编码/声道），供选轨 UI 展示；读取失败时退化为不可切换。
+        let audio_tracks: Vec<MediaTrackInfo> = MediaTracks::open(path)
+            .map(|tracks| tracks.audio_tracks().cloned().collect())
+            .unwrap_or_default();
+        Self::from_source(source, AudioEngine::start(path), subtitles, audio_tracks)
     }
 
-    /// 从网络 URI（HLS）打开；音频输出同 `open`，未接输出的平台由存根如实报错。
+    /// 从网络 URI（HLS）打开；网络来源暂不做字幕与多轨枚举。
     pub fn open_uri(uri: &str) -> Result<Self, String> {
         let source = VideoSource::open_uri(uri).map_err(|error| error.to_string())?;
-        Self::from_source(source, AudioEngine::start_uri(uri))
+        Self::from_source(
+            source,
+            AudioEngine::start_uri(uri),
+            SubtitlePlaylist::default(),
+            Vec::new(),
+        )
     }
 
     /// 用已打开的源与音频引擎构造播放器。
-    fn from_source(source: VideoSource, audio: AudioEngine) -> Result<Self, String> {
+    fn from_source(
+        source: VideoSource,
+        audio: AudioEngine,
+        subtitles: SubtitlePlaylist,
+        audio_tracks: Vec<MediaTrackInfo>,
+    ) -> Result<Self, String> {
         let width = source.width();
         let height = source.height();
         // 色彩元数据在 source 移入解码线程前取走；缺失时统一回退 BT.709 limited。
@@ -108,9 +139,138 @@ impl RuzoraPlayer {
             volume: 1.0,
             muted: false,
             audio,
+            subtitles,
+            audio_tracks,
+            audio_track_index: 0,
             heartbeat_started: false,
             last_error: None,
         })
+    }
+
+    /// 当前时刻应显示的字幕文本；无字幕或字幕未启用时返回 `None`。
+    pub fn subtitle_text(&self) -> Option<String> {
+        self.subtitles
+            .text_at(self.clock.position_at(Instant::now()).as_secs_f64())
+    }
+
+    /// 字幕时间偏移（毫秒）：正值让字幕延后，切换轨后保持。
+    pub fn set_subtitle_offset_ms(&mut self, offset_ms: i64) {
+        self.subtitles.set_offset_ms(offset_ms);
+    }
+
+    /// 开关字幕显示。
+    pub fn set_subtitles_enabled(&mut self, enabled: bool) {
+        self.subtitles.set_enabled(enabled);
+    }
+
+    /// 切换字幕开关。
+    pub fn toggle_subtitles(&mut self) {
+        self.subtitles.toggle();
+    }
+
+    /// 下一条字幕轨（循环）。
+    pub fn next_subtitle_track(&mut self) {
+        self.subtitles.next();
+    }
+
+    /// 上一条字幕轨（循环）。
+    pub fn previous_subtitle_track(&mut self) {
+        self.subtitles.previous();
+    }
+
+    /// 可选字幕轨数量（内嵌 + 外挂）。
+    pub fn subtitle_track_count(&self) -> usize {
+        self.subtitles.len()
+    }
+
+    /// 当前字幕轨的条目数（UI 判断是否有字幕可显示）。
+    pub fn subtitle_cue_count(&self) -> usize {
+        self.subtitles
+            .current()
+            .map(|entry| entry.track.len())
+            .unwrap_or(0)
+    }
+
+    /// 可选字幕轨条目（内嵌 + 外挂，按列表顺序）。
+    pub fn subtitle_tracks(&self) -> &[PlaylistEntry] {
+        self.subtitles.entries()
+    }
+
+    /// 当前字幕轨在列表中的下标。
+    pub fn current_subtitle_track(&self) -> usize {
+        self.subtitles.current_index()
+    }
+
+    /// 按列表下标选择字幕轨；越界时保持原选择（由 ruzora 状态机处理）。
+    pub fn set_subtitle_track(&mut self, index: usize) {
+        self.subtitles.set_current(index);
+    }
+
+    /// 字幕当前是否启用显示。
+    pub fn subtitles_enabled(&self) -> bool {
+        self.subtitles.is_enabled()
+    }
+
+    /// 可选音频轨清单（语言、编码、声道等，供选轨 UI 展示）。
+    pub fn audio_tracks(&self) -> &[MediaTrackInfo] {
+        &self.audio_tracks
+    }
+
+    /// 当前音轨在清单中的下标；没有音频轨时返回 `None`。
+    pub fn current_audio_track_index(&self) -> Option<usize> {
+        (!self.audio_tracks.is_empty()).then_some(self.audio_track_index)
+    }
+
+    /// 可切换的音轨数量。
+    pub fn audio_track_count(&self) -> usize {
+        self.audio_tracks.len()
+    }
+
+    /// 当前请求的音轨 ID；`None` 表示容器默认轨。
+    pub fn current_audio_track(&self) -> Option<u32> {
+        self.audio.audio_track()
+    }
+
+    /// 切到下一条音轨（循环）；跳过缺少容器 ID 的轨道，音频线程保留当前播放位置。
+    pub fn next_audio_track(&mut self) {
+        let len = self.audio_tracks.len();
+        if len == 0 {
+            return;
+        }
+        for offset in 1..=len {
+            let index = (self.audio_track_index + offset) % len;
+            if let Some(id) = self.audio_tracks[index].track_id {
+                self.audio_track_index = index;
+                self.audio.set_audio_track(Some(id));
+                return;
+            }
+        }
+    }
+
+    /// 按清单下标选择音轨；越界或缺少容器 ID 时返回 `false` 并保持原选择。
+    pub fn set_audio_track_index(&mut self, index: usize) -> bool {
+        let Some(track) = self.audio_tracks.get(index) else {
+            return false;
+        };
+        let Some(id) = track.track_id else {
+            return false;
+        };
+        self.audio_track_index = index;
+        self.audio.set_audio_track(Some(id));
+        true
+    }
+
+    /// 选择音轨；`None` 回到容器默认轨。
+    pub fn set_audio_track(&mut self, track_id: Option<u32>) {
+        if let Some(id) = track_id
+            && let Some(index) = self
+                .audio_tracks
+                .iter()
+                .position(|track| track.track_id == Some(id))
+        {
+            self.audio_track_index = index;
+        }
+        self.audio.set_audio_track(track_id);
     }
 
     /// 最近一次解码/上传错误。
@@ -356,6 +516,23 @@ impl Player for RuzoraPlayer {
 
     fn position(&self) -> Duration {
         self.clock.position_at(Instant::now())
+    }
+
+    fn subtitle_text(&self) -> Option<String> {
+        // 显式调用固有方法，避免与 trait 方法同名时产生歧义
+        RuzoraPlayer::subtitle_text(self)
+    }
+
+    fn toggle_subtitles(&mut self) {
+        RuzoraPlayer::toggle_subtitles(self);
+    }
+
+    fn next_subtitle_track(&mut self) {
+        RuzoraPlayer::next_subtitle_track(self);
+    }
+
+    fn next_audio_track(&mut self) {
+        RuzoraPlayer::next_audio_track(self);
     }
 
     fn duration(&self) -> Option<Duration> {

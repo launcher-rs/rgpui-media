@@ -677,6 +677,7 @@ fn select_output_device(id: Option<&str>) -> Result<cpal::Device, String> {
 }
 
 /// 打开输出流并返回设备实际采样率/声道数，供重采样器对齐。
+/// 建好不自动播放：由调用方在停旧流、清缓冲并切换参数之后再 `play()`。
 fn open_output_stream(
     device: &cpal::Device,
     shared: &Arc<Shared>,
@@ -709,9 +710,6 @@ fn open_output_stream(
         other => return Err(format!("不支持的音频输出采样格式: {other:?}")),
     }
     .map_err(|error| format!("创建音频输出流失败: {error}"))?;
-    stream
-        .play()
-        .map_err(|error| format!("启动音频输出失败: {error}"))?;
     Ok((stream, out_rate, out_channels))
 }
 
@@ -775,11 +773,15 @@ fn try_run(spec: &AudioInputSpec, shared: &Arc<Shared>) -> Result<(), String> {
                     stream_device_id = device_id;
                     stream_rate = out_rate;
                     stream_channels = out_channels;
-                    // 先按旧采样率结算位置，再切换换算基准；新流已开始播放再停旧流。
+                    // 先按旧采样率结算位置，再换换算基准；停旧流、清环形缓冲、
+                    // 对齐参数之后才启动新流，避免新旧流同时消费同一环形缓冲。
                     shared.set_output_rate(out_rate);
                     stream.take();
                     lock(&shared.ring).clear();
-                    stream = Some(new_stream);
+                    match new_stream.play() {
+                        Ok(()) => stream = Some(new_stream),
+                        Err(error) => shared.set_error(format!("启动音频输出失败: {error}")),
+                    }
                     match feeder.as_mut() {
                         Some(feeder) => feeder.reconfigure(out_rate, out_channels),
                         None => {
@@ -1078,15 +1080,18 @@ impl Feeder {
         let rate = valid_rate(rate);
         self.stretch.set_rate(rate);
         let target = (self.out_rate * BUFFER_SECS) as usize * self.out_channels;
-        let mut ring = lock(&shared.ring);
-        while ring.len() < target {
+        // 先在无锁的本地缓冲里解码/重采样/伸缩，最后一次性并入环形缓冲：
+        // 解码与 HLS 拉流可能耗时，不能占着 `shared.ring` 锁阻塞 cpal 实时回调。
+        let mut produced = VecDeque::new();
+        let queued = lock(&shared.ring).len();
+        while queued + produced.len() < target {
             // 先消费已重采样的整帧
             if self.resampled.len() >= self.out_channels {
                 let mut frame = Vec::with_capacity(self.out_channels);
                 for _ in 0..self.out_channels {
                     frame.push(self.resampled.pop_front().unwrap_or(0.0));
                 }
-                self.stretch.push(&frame, &mut ring);
+                self.stretch.push(&frame, &mut produced);
                 continue;
             }
             if self.eof {
@@ -1096,7 +1101,10 @@ impl Feeder {
         }
         if self.eof && self.resampled.len() < self.out_channels {
             // 源帧耗尽时补一次尾帧；seek 会重置 stretch 状态。
-            self.stretch.finish(&mut ring);
+            self.stretch.finish(&mut produced);
+        }
+        if !produced.is_empty() {
+            lock(&shared.ring).extend(produced);
         }
     }
 }

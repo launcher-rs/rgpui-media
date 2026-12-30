@@ -45,6 +45,7 @@ pub use rgpui::{SurfaceProducer, SurfaceSource};
     all(target_os = "linux", feature = "linux-audio")
 ))]
 mod audio;
+mod audio_player;
 #[cfg(not(any(
     target_os = "windows",
     target_os = "android",
@@ -52,7 +53,6 @@ mod audio;
 )))]
 mod audio_stub;
 mod audio_verify;
-mod audio_player;
 mod color;
 mod controls;
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "android"))]
@@ -81,8 +81,8 @@ mod transport_player;
 #[cfg(any(target_os = "linux", target_os = "android"))]
 mod wgpu_uploader;
 
-pub use audio_verify::{AudioDecodeReport, verify_bytes, verify_file};
 pub use audio_player::AudioFilePlayer;
+pub use audio_verify::{AudioDecodeReport, verify_bytes, verify_file};
 #[cfg(feature = "ffmpeg")]
 pub use ffmpeg_backend::FfmpegPlayer;
 #[cfg(feature = "gstreamer")]

@@ -161,7 +161,11 @@ impl Player for AudioFilePlayer {
     }
 
     fn set_playback_rate(&mut self, rate: f32) {
-        let rate = if rate.is_finite() && rate > 0.0 { rate } else { 1.0 };
+        let rate = if rate.is_finite() && rate > 0.0 {
+            rate
+        } else {
+            1.0
+        };
         self.rate = rate;
         self.engine.set_rate(rate);
     }

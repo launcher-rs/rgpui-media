@@ -187,10 +187,12 @@ impl Uploader {
         let slot_index = lease.slot();
         let slot = &self.slots[slot_index];
         let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
-        unsafe {
-            context
-                .Map(&slot.staging, 0, D3D11_MAP_WRITE, 0, Some(&mut mapped))
-                .map_err(|error| format!("映射 staging 纹理失败: {error}"))?;
+        if let Err(error) =
+            unsafe { context.Map(&slot.staging, 0, D3D11_MAP_WRITE, 0, Some(&mut mapped)) }
+        {
+            // 失败路径也归还租约，别让槽位等到超时 sweep 才回收。
+            self.pool.borrow_mut().release(lease);
+            return Err(format!("映射 staging 纹理失败: {error}"));
         }
         for y in 0..height {
             let src = &bgra[y * row_bytes..(y + 1) * row_bytes];
@@ -379,10 +381,12 @@ impl YuvUploader {
 
         // Y 平面：逐行写 staging。
         let mut y_mapped = D3D11_MAPPED_SUBRESOURCE::default();
-        unsafe {
-            context
-                .Map(&slot.y_staging, 0, D3D11_MAP_WRITE, 0, Some(&mut y_mapped))
-                .map_err(|e| format!("映射 Y staging 失败: {e}"))?;
+        if let Err(error) =
+            unsafe { context.Map(&slot.y_staging, 0, D3D11_MAP_WRITE, 0, Some(&mut y_mapped)) }
+        {
+            // 失败路径也归还租约，别让槽位等到超时 sweep 才回收。
+            self.pool.borrow_mut().release(lease);
+            return Err(format!("映射 Y staging 失败: {error}"));
         }
         Self::write_rows(&y_mapped, height, width, &data[..y_len]);
         unsafe { context.Unmap(&slot.y_staging, 0) };
@@ -394,16 +398,17 @@ impl YuvUploader {
         );
         let uv_interleaved = interleave_uv(u_plane, v_plane);
         let mut uv_mapped = D3D11_MAPPED_SUBRESOURCE::default();
-        unsafe {
-            context
-                .Map(
-                    &slot.uv_staging,
-                    0,
-                    D3D11_MAP_WRITE,
-                    0,
-                    Some(&mut uv_mapped),
-                )
-                .map_err(|e| format!("映射 UV staging 失败: {e}"))?;
+        if let Err(error) = unsafe {
+            context.Map(
+                &slot.uv_staging,
+                0,
+                D3D11_MAP_WRITE,
+                0,
+                Some(&mut uv_mapped),
+            )
+        } {
+            self.pool.borrow_mut().release(lease);
+            return Err(format!("映射 UV staging 失败: {error}"));
         }
         Self::write_rows(&uv_mapped, height / 2, width, &uv_interleaved);
         unsafe { context.Unmap(&slot.uv_staging, 0) };
