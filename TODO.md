@@ -9,7 +9,6 @@
 - [ ] Linux dma-buf 零拷贝 / VA-API、NVDEC 硬解（设计见 `docs/linux-video-plan.md`）
 - [ ] Linux `linux-audio` feature（cpal/ALSA）真机验证（需有声卡 + `libasound2-dev`）
 - [ ] Linux 长时 seek / 稳定性 / 内存专项回归
-- [ ] debug 构建首帧偏慢（release 正常）的原因排查
 - [ ] macOS VideoToolbox 解码路径（当前 compile-only，`source()` 降级空画面）
 - [ ] HLS（`source_uri`）网络源的字幕/音轨枚举与音轨切换（当前注释为「暂不做」）
 - [ ] FFmpeg / GStreamer 后端补齐倍速、字幕、多音轨，并评估非 Windows 真机路径

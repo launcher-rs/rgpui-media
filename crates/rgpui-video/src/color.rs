@@ -49,7 +49,7 @@ pub(crate) fn yuv420_to_rgba(
     to_rgb: &YuvToRgb,
 ) -> Option<Vec<u8>> {
     let (width, height) = (width as usize, height as usize);
-    if width == 0 || height == 0 {
+    if width == 0 || height == 0 || !width.is_multiple_of(2) || !height.is_multiple_of(2) {
         return None;
     }
     let y_len = width * height;
@@ -61,23 +61,36 @@ pub(crate) fn yuv420_to_rgba(
     let (u_plane, v_plane) = rest.split_at(uv_len);
     let [m0, m1, m2, m3, m4, m5, m6, m7, m8] = to_rgb.matrix;
     let [b0, b1, b2] = to_rgb.bias;
+    const SCALE: f32 = 1.0 / 255.0;
+    let chroma_width = width / 2;
+    let stride = width * 4;
     let mut out = vec![0u8; y_len * 4];
-    for row in 0..height {
-        // 4:2:0 色度半采样：奇数行复用上一行的色度行（就近取偶数行）。
+    // 4:2:0 色度半采样：一行色度对应两行亮度，一组色度对应 2x2 像素。
+    // 按 2x2 块处理，色度贡献只算一次，避免逐像素重复换算（debug 构建下明显更快）。
+    for row in (0..height).step_by(2) {
         let chroma_row = row / 2;
-        for col in 0..width {
-            let chroma = chroma_row * (width / 2) + col / 2;
-            let y = y_plane[row * width + col] as f32 / 255.0;
-            let u = u_plane[chroma] as f32 / 255.0;
-            let v = v_plane[chroma] as f32 / 255.0;
-            let r = m0 * y + m1 * u + m2 * v + b0;
-            let g = m3 * y + m4 * u + m5 * v + b1;
-            let bl = m6 * y + m7 * u + m8 * v + b2;
-            let dst = (row * width + col) * 4;
-            out[dst] = to_255(r);
-            out[dst + 1] = to_255(g);
-            out[dst + 2] = to_255(bl);
-            out[dst + 3] = 255;
+        let chroma_start = chroma_row * chroma_width;
+        let u_row = &u_plane[chroma_start..chroma_start + chroma_width];
+        let v_row = &v_plane[chroma_start..chroma_start + chroma_width];
+        for (pair, (&u_byte, &v_byte)) in u_row.iter().zip(v_row.iter()).enumerate() {
+            let u = f32::from(u_byte) * SCALE;
+            let v = f32::from(v_byte) * SCALE;
+            let r_base = m1 * u + m2 * v + b0;
+            let g_base = m4 * u + m5 * v + b1;
+            let b_base = m7 * u + m8 * v + b2;
+            let col = pair * 2;
+            for dy in 0..2 {
+                let y_row = &y_plane[(row + dy) * width..][..width];
+                let out_row = &mut out[(row + dy) * stride..][..stride];
+                for dx in 0..2 {
+                    let y = f32::from(y_row[col + dx]) * SCALE;
+                    let dst = (col + dx) * 4;
+                    out_row[dst] = to_255(m0 * y + r_base);
+                    out_row[dst + 1] = to_255(m3 * y + g_base);
+                    out_row[dst + 2] = to_255(m6 * y + b_base);
+                    out_row[dst + 3] = 255;
+                }
+            }
         }
     }
     Some(out)
@@ -180,5 +193,27 @@ mod tests {
     fn yuv420_to_rgba_rejects_short_data() {
         assert!(yuv420_to_rgba(&[0u8; 10], 4, 4, &YuvColorSpace::bt709().to_rgb()).is_none());
         assert!(yuv420_to_rgba(&[], 0, 0, &YuvColorSpace::bt709().to_rgb()).is_none());
+        // 4:2:0 必须是偶数尺寸；奇数尺寸明确拒绝而不是越界。
+        assert!(yuv420_to_rgba(&[16u8; 32], 3, 3, &YuvColorSpace::bt709().to_rgb()).is_none());
+    }
+
+    /// 手动基准：720p 一帧 CPU 转色耗时。
+    /// `cargo test -p rgpui-video --lib color::tests::yuv420_convert_throughput -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn yuv420_convert_throughput() {
+        let (width, height) = (1280u32, 720u32);
+        let pixel_count = (width * height) as usize;
+        let mut data = vec![16u8; pixel_count];
+        data.extend(std::iter::repeat_n(128u8, pixel_count / 2));
+        let to_rgb = YuvColorSpace::bt709().to_rgb();
+        let iterations = 10;
+        let started = std::time::Instant::now();
+        for _ in 0..iterations {
+            let rgba = yuv420_to_rgba(&data, width, height, &to_rgb);
+            std::hint::black_box(rgba);
+        }
+        let per_frame = started.elapsed().as_secs_f64() / f64::from(iterations);
+        println!("720p yuv420_to_rgba: {:.3} ms/frame", per_frame * 1000.0);
     }
 }
