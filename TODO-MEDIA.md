@@ -68,7 +68,8 @@
 
 ### P5 — 参考播放器 `ruplayer`
 
-- [x] 新增 `crates/ruplayer` 二进制：视频（`RuzoraPlayer` + `video()`）与音频-only（`CpalRuzoraBackend` 实现 `Player` 复用 `video_controls`）统一播放
+- [x] 新增 `crates/ruplayer` 二进制：视频（`RuzoraPlayer` + `video()`）与音频-only（`AudioFilePlayer` 实现 `Player` 复用 `video_controls`）统一播放
+- [x] **`rgpui_video::AudioFilePlayer`**（可复用音频-only 试听播放器）：`open(path)` / `open_with_settings(path, volume, muted)`，实现 `Player`（play/pause/seek/position/duration/volume/mute/rate/scrub），支持 `set_looping` 循环试听与 `is_finished` / `last_error`；底层复用 `AudioEngine`（`ruzora-audio` 解码 + cpal 输出，覆盖 `.wav` / `.opus` / `.flac` / `.mp3` 等）；无音频输出平台走 `audio_stub` 降级。`ruplayer` 已改为复用它
 - [x] 播放列表（打开/添加/点击切歌/片尾自动切歌）、循环（关/列表/单曲）、随机；媒体信息面板（标签、封面缩略图、章节点击跳转）；字幕/多音轨按钮与状态
 - [x] 文件对话框（打开/添加）、拖放文件、窗口按主显示器适配；全局快捷键（空格、←/→、↑/↓、M、F、N/P、L、I、C/Shift+C、A、R、S、Ctrl+O）
 - [x] `CpalRuzoraBackend` 补充单语音控制 API：`set_voice_paused` / `seek_voice` / `voice_position` / `voice_is_finished`；音频-only 感知音量沿用平方映射

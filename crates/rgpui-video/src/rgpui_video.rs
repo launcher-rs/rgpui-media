@@ -52,6 +52,7 @@ mod audio;
 )))]
 mod audio_stub;
 mod audio_verify;
+mod audio_player;
 mod color;
 mod controls;
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "android"))]
@@ -81,6 +82,7 @@ mod transport_player;
 mod wgpu_uploader;
 
 pub use audio_verify::{AudioDecodeReport, verify_bytes, verify_file};
+pub use audio_player::AudioFilePlayer;
 #[cfg(feature = "ffmpeg")]
 pub use ffmpeg_backend::FfmpegPlayer;
 #[cfg(feature = "gstreamer")]

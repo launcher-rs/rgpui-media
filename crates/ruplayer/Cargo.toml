@@ -17,4 +17,3 @@ path = "src/main.rs"
 rgpui.workspace = true
 rgpui-platform.workspace = true
 rgpui-video.workspace = true
-rgpui-audio = { workspace = true, features = ["cpal-backend"] }

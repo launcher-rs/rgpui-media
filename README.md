@@ -57,6 +57,19 @@ video()
     .h(px(720.0))
 ```
 
+音频试听（`AudioFilePlayer`：`.wav` / `.opus` / `.flac` / `.mp3` 等录音文件，自带 `Player` 接线，可直接挂 `video_controls` 控制条）：
+
+```rust
+use rgpui_video::{AudioFilePlayer, video_controls};
+
+// 打开即开始播放；返回 Err 仅表示文件不存在
+let player = AudioFilePlayer::open(std::path::Path::new("recording.opus"))?;
+let controls = video_controls(cx.new(|_| player)); // 现成 UI：播放/暂停、进度、音量、静音
+```
+
+需要自定义 UI 时直接读 `Player` 方法（`position()` / `duration()` / `is_playing()` / `volume()` …），
+或用 `set_looping(true)` 循环试听。
+
 更多用法、控制条、快捷键、音画同步说明见 [`TODO.md`](TODO.md) 与
 [消费方集成指南](docs/consumer-integration.md)。
 

@@ -78,6 +78,11 @@ impl AudioEngine {
         None
     }
 
+    /// 存根永远没有真正播完。
+    pub fn has_ended(&self) -> bool {
+        false
+    }
+
     pub fn last_error(&self) -> Option<String> {
         self.error.clone()
     }

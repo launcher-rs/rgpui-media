@@ -13,11 +13,9 @@ use rgpui::{
     rgb,
 };
 use rgpui_video::{
-    MediaMetadata, Player, Playlist, PlaylistAction, PlaylistItem, RepeatMode, RuzoraPlayer,
-    probe_metadata, video, video_controls,
+    AudioFilePlayer, MediaMetadata, Player, Playlist, PlaylistAction, PlaylistItem, RepeatMode,
+    RuzoraPlayer, probe_metadata, video, video_controls,
 };
-
-use crate::audio_player::AudioPlayer;
 
 // 深色播放器配色：接近主流暗色媒体中心，减少画面干扰。
 const BG: u32 = 0x0d0f14;
@@ -34,7 +32,7 @@ const DANGER: u32 = 0xff8a80;
 enum MediaMode {
     Empty,
     Video(Entity<RuzoraPlayer>),
-    Audio(Entity<AudioPlayer>),
+    Audio(Entity<AudioFilePlayer>),
 }
 
 /// 播放列表某一行渲染所需的数据快照。
@@ -117,7 +115,6 @@ impl PlayerApp {
         match &self.mode {
             MediaMode::Audio(player) => {
                 let finished = player.update(cx, |player, cx| {
-                    player.poll();
                     let finished = player.is_finished();
                     cx.notify();
                     finished
@@ -276,7 +273,7 @@ impl PlayerApp {
             }
         }
         if opened.is_none() {
-            match AudioPlayer::open(&path, duration, self.volume, self.muted) {
+            match AudioFilePlayer::open_with_settings(&path, self.volume, self.muted) {
                 Ok(player) => opened = Some(MediaMode::Audio(cx.new(|_| player))),
                 Err(error) => errors.push(format!("音频打开失败: {error}")),
             }

@@ -4,7 +4,6 @@
 //! 播放列表 / 循环 / 随机、媒体元数据与章节、字幕与多音轨、文件对话框、拖放与快捷键。
 
 mod app;
-mod audio_player;
 
 use std::path::PathBuf;
 
