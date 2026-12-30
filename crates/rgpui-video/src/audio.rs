@@ -1636,6 +1636,10 @@ mod tests {
         use super::AudioEngine;
         use std::time::{Duration, Instant};
 
+        // 素材缺失（CI 不 checkout ruzora 仓库时）直接跳过，不把缺素材当失败。
+        if !sample_path().exists() {
+            return;
+        }
         let engine = AudioEngine::start(&sample_path());
         if engine.last_error().is_some() {
             return;
