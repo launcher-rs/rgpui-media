@@ -131,4 +131,10 @@ jobs:
         working-directory: rgpui-video
         # cargo check 交叉编译不需要 NDK 链接器；完整 NDK 构建 + 真机 smoke 见
         # examples/android_video/README.md 与 docs/android-device-report.md。
-        run: cargo check -p rgpui-video --lib --target aarch64-linux-android --locked
+        # psm 等依赖的 build.rs 仍要 cc 交叉编译器：用 runner 自带的 NDK clang。
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/ndk/* 2>/dev/null | sort -V | tail -1)}"
+          echo "NDK=$NDK"
+          export CC_aarch64_linux_android="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+          export AR_aarch64_linux_android="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
+          cargo check -p rgpui-video --lib --target aarch64-linux-android --locked
